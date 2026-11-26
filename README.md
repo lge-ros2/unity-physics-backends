@@ -2,9 +2,9 @@
 
 Native physics backends for Unity's GameObject physics, built on the Physics Backend Plugin API (`IUnityPhysicsBackendSystem`, Unity 6.6+). `Rigidbody`, `ArticulationBody`, and `Collider` stay as they are; only the engine underneath changes.
 
-[![Unity](https://img.shields.io/badge/Unity-6.6-black.svg?style=flat&logo=unity)](https://unity.com/) [![C++17](https://img.shields.io/badge/C++-17-blue.svg?style=flat&logo=cplusplus)](https://isocpp.org/) [![C#](https://img.shields.io/badge/C%23-Unity%20package-239120.svg?style=flat&logo=csharp)](https://learn.microsoft.com/dotnet/csharp/) [![CMake](https://img.shields.io/badge/CMake-3.10+-064F8C.svg?style=flat&logo=cmake)](https://cmake.org/) [![PhysX](https://img.shields.io/badge/PhysX-5.6.1-76B900.svg?style=flat&logo=nvidia)](https://github.com/NVIDIA-Omniverse/PhysX) [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-lightgrey.svg?style=flat)](#install-unity-6000630f1-or-newer-linux--windows-x8664) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Build](https://github.com/lge-ros2/unity-physics-backends/actions/workflows/build.yml/badge.svg)](https://github.com/lge-ros2/unity-physics-backends/actions/workflows/build.yml)
+[![Unity](https://img.shields.io/badge/Unity-6.6-black.svg?style=flat&logo=unity)](https://unity.com/) [![C++17](https://img.shields.io/badge/C++-17-blue.svg?style=flat&logo=cplusplus)](https://isocpp.org/) [![C#](https://img.shields.io/badge/C%23-Unity%20package-239120.svg?style=flat&logo=csharp)](https://learn.microsoft.com/dotnet/csharp/) [![CMake](https://img.shields.io/badge/CMake-3.10+-064F8C.svg?style=flat&logo=cmake)](https://cmake.org/) [![PhysX](https://img.shields.io/badge/PhysX-5.6.1-76B900.svg?style=flat&logo=nvidia)](https://github.com/NVIDIA-Omniverse/PhysX) [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-lightgrey.svg?style=flat)](#install) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Build](https://github.com/lge-ros2/unity-physics-backends/actions/workflows/build.yml/badge.svg)](https://github.com/lge-ros2/unity-physics-backends/actions/workflows/build.yml)
 
-Status: **scaffold**. The `PhysX 5` backend registers itself, initializes PhysX 5.6.1 (`PxFoundation`/`PxPhysics`) and answers every command with a stub, so Unity can select it, but nothing is simulated yet.
+Status: **0.1.2**. The `PhysX 5` backend simulates rigid bodies, colliders (primitives, convex/triangle meshes, heightfields), joints, articulations with drives, scene queries and collision/trigger events on PhysX 5.6.1 (CPU). It is the default physics engine of [CLOiSim](https://github.com/lge-ros2/cloisim). See [Limitations](#limitations).
 
 ## Layout
 
@@ -14,22 +14,54 @@ Status: **scaffold**. The `PhysX 5` backend registers itself, initializes PhysX 
 | `packages/com.lge-ros2.physics-backend.physx5/` | UPM package: runtime info API, editor installer, backend switch menu, build selector |
 | `tests/BackendTestProject/` | Minimal Unity project that references the package via `file:` |
 
-## Install (Unity 6000.6.3f1 or newer, Linux / Windows x86_64)
+## Install
+
+Unity 6000.6.3f1 or newer, Linux / Windows x86_64 editor and Standalone player.
 
 Add to `Packages/manifest.json`:
 
 ```json
-"com.lge-ros2.physics-backend.physx5": "https://github.com/lge-ros2/unity-physics-backends.git?path=/packages/com.lge-ros2.physics-backend.physx5#upm/v0.1.0"
+"com.lge-ros2.physics-backend.physx5": "https://github.com/lge-ros2/unity-physics-backends.git?path=/packages/com.lge-ros2.physics-backend.physx5#upm/v0.1.2"
 ```
 
-On first load the editor installer copies the native libraries into `Assets/Plugins/PhysX5Backend/linux/` and `.../windows/` (both, so either editor can build a player for the other OS) and asks for an editor restart. Add `Assets/Plugins/PhysX5Backend/` to your `.gitignore`.
+On first load the editor installer copies the native libraries into `Assets/Plugins/PhysX5Backend/linux/` and `.../windows/` (both, so either editor can build a player for the other OS) and logs a warning asking for an editor restart. Restart once so the library is loaded; until then Unity falls back to the null backend and nothing is simulated. Add `Assets/Plugins/PhysX5Backend/` to your `.gitignore`.
+
+The installer runs again whenever the package changes and only replaces a library whose SHA-256 differs (`VERSION` file next to it). A batch build on a fresh clone has no editor start before it, so run `-executeMethod Lge.PhysicsBackend.PhysX5.Editor.NativePluginInstaller.Reinstall` first.
 
 A backend inside a UPM package is not selectable by Unity (known issue), which is why the installer copies it into `Assets/Plugins`.
 
 ## Switch backend
 
-- Editor menu: `Tools/Physics Backend/PhysX 4 (Built-in)` or `PhysX 5` (writes `m_CurrentBackendId` in `DynamicsManager.asset`).
-- Player build: `-physicsBackend physx4|physx5`.
+Unity keeps one selection, `m_CurrentBackendId` in `ProjectSettings/DynamicsManager.asset`. Two UIs write it:
+
+| UI | What it offers |
+|---|---|
+| `Project Settings > Physics > GameObject SDK` | Unity's own dropdown of every registered integration |
+| `Tools/Physics Backend/...` (this package) | Same setting, plus a check mark on the current backend, a restart prompt and the extra items below |
+
+Restart the editor after switching either way; the backend is selected at startup.
+
+| Menu item | Backend | Id |
+|---|---|---|
+| `PhysX 4 (Built-in)` | Unity's built-in PhysX 4.1 integration (`PhysX` in the dropdown) | `4072204805` |
+| `PhysX 5` | This package (disabled until the library is loaded) | `0x4C504835` |
+| `PhysX 4 Ref (dev)` | The same glue built against PhysX 4.1, see below. Not shipped; disabled unless copied in manually | `0x4C505834` |
+| `Log Backend Info` | Logs every registered integration and the current one | |
+| `Reinstall Native Plugin` | Copies the libraries again (e.g. after `Assets/Plugins/PhysX5Backend/` was deleted) | |
+| `Restart Editor` | Reopens the project to load a new library or selection | |
+
+Player builds use the selection in `DynamicsManager.asset`; `-physicsBackend physx4|physx5` overrides it for a batch build. When the final selection is not PhysX 5 the native library is excluded from the player and restored afterwards.
+
+At runtime `Lge.PhysicsBackend.PhysX5.PhysicsBackendInfo.IsActive` tells whether PhysX 5 is running; `Physics.GetCurrentIntegrationInfo().isFallback` is true when the selected backend failed to load.
+
+## Limitations
+
+- Unity does not forward `Physics.IgnoreCollision` pairs to custom backends (the ignore ids are always 0). As a replacement, links of one articulation never collide with each other; `IgnoreCollision` between other colliders has no effect. The layer collision matrix works.
+- Wheel-type joints (1-DOF `SphericalJoint`) report continuous positions that accumulate past ±π instead of wrapping; drive targets use the same continuous scale.
+- PhysX 5 has patch friction only and no adaptive force: other `frictionType` values and `enableAdaptiveForce` are ignored. Improved patch friction has no switch in 5.x.
+- The simulation thread pool is capped at 8 workers.
+- Not implemented yet: accumulated force/torque getters, contact modification callbacks, mesh cooking parameters.
+- The Windows library is built and released by CI but has not been run in a Windows editor yet.
 
 ## Build native library
 
@@ -68,9 +100,13 @@ cmake --build native/build-ref        # -> libPhysX4RefBackend.so
 
 Copy it to a Unity project's `Assets/Plugins/` (Editor Linux x86_64, preload) and select `PhysX 4 Ref` under Project Settings > Physics > GameObject SDK. Trace with `PHYSX4REF_BACKEND_TRACE=1`.
 
-## Trace
+## Trace and diagnostics
 
 Start the editor (or player) with `PHYSX5_BACKEND_TRACE=1` to log every backend command with its name, target handles and, for known `Set*`/`Create*` commands, its input values. The name tables are generated from the vendored Unity headers by `native/scripts/gen-command-names.py`.
+
+Set `BACKEND_DIAG=1`, or create an empty file named `BACKEND_DIAG` in the working directory (the project root for the editor), to log articulation diagnostics: overlapping link pairs the filter lets collide and joint position series. It is verbose; remove it afterwards.
+
+[docs/physics-settings-mapping.md](docs/physics-settings-mapping.md) lists how each Physics setting reaches PhysX.
 
 ## License
 
