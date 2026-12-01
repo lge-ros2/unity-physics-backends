@@ -28,6 +28,23 @@ jobs:
           name: linux-x86_64
           path: build/libPhysX5Backend.so
 
+  # The native tests again with ASan, UBSan and LSan on the backend, the PhysX SDK and the tests.
+  # Diagnostics only: nothing from this job is released.
+  linux-sanitize:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+      - name: PhysX 5 submodule
+        run: git submodule update --init --depth 1 native/third_party/PhysX5
+      - name: Configure
+        run: cmake -S native -B build -DBUILD_TESTS=ON -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBACKEND_SANITIZE=address,undefined
+      - name: Build
+        run: cmake --build build -j
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
   windows:
     runs-on: windows-2022
     steps:
