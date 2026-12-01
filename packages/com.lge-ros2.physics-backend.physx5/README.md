@@ -12,7 +12,7 @@ PhysX 5.6.1 backend for Unity's GameObject physics, built on the Physics Backend
 Add one line to `Packages/manifest.json`:
 
 ```json
-"com.lge-ros2.physics-backend.physx5": "https://github.com/lge-ros2/unity-physics-backends.git?path=/packages/com.lge-ros2.physics-backend.physx5#upm/v0.2.0"
+"com.lge-ros2.physics-backend.physx5": "https://github.com/lge-ros2/unity-physics-backends.git?path=/packages/com.lge-ros2.physics-backend.physx5#upm/v0.3.0"
 ```
 
 Use an `upm/v*` tag: only those commits carry the native libraries (`main` has sources only).

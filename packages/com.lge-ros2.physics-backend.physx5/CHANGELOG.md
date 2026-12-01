@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.0]
 
 - Side channel version 3: `PhysicsBackend_GetSceneSolverResidual` / `GetArticulationSolverResidual` (`PhysX5Native.GetSceneSolverResidual` / `GetArticulationSolverResidual`) report the solver residual of the last step, for the whole scene or the joints inside one articulation. Scenes are created with residual reporting on; `PHYSX_BACKEND_SOLVER_RESIDUAL=0` turns it off.
 

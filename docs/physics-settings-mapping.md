@@ -1,7 +1,7 @@
 # Unity Physics Settings -> backend commands
 
 Commands observed with `PHYSX5_BACKEND_TRACE=1` on Unity 6000.6.7f1 (test project, default settings).
-"PhysX 5 mapping" is what the backend does with them (0.2.0).
+"PhysX 5 mapping" is what the backend does with them (0.3.0).
 
 | Unity setting | Command | Observed value | PhysX 5 mapping |
 |---|---|---|---|
