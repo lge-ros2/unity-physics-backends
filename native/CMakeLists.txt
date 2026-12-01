@@ -188,6 +188,10 @@ if (BUILD_TESTS AND PHYSX5_LINK_PHYSX AND NOT WIN32)
 	add_test(NAME mesh_test COMMAND mesh_test)
 	add_test(NAME fall_test COMMAND fall_test)
 	add_test(NAME query_test COMMAND query_test)
+	# Same suites with every PhysX task on the simulating thread (PHYSX_BACKEND_THREADS=0).
+	add_test(NAME articulation_test_single_thread COMMAND articulation_test)
+	add_test(NAME fall_test_single_thread COMMAND fall_test)
+	set_tests_properties(articulation_test_single_thread fall_test_single_thread PROPERTIES ENVIRONMENT PHYSX_BACKEND_THREADS=0)
 endif()
 
 set(PHYSX5_DEFAULT_INSTALL_DIR

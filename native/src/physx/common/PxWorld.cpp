@@ -13,6 +13,7 @@
 #include "PhysicsWorldCommandData.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <thread>
 
 namespace backend::pxw
@@ -26,6 +27,13 @@ namespace backend::pxw
 		{
 			const uint32_t hw = std::max(1u, std::thread::hardware_concurrency());
 			const uint32_t cap = std::min(hw, 8u);
+			// Diagnostics: PHYSX_BACKEND_THREADS=0 runs every PhysX task on the simulating thread.
+			if (const char* env = std::getenv("PHYSX_BACKEND_THREADS"))
+			{
+				const uint32_t count = std::min(static_cast<uint32_t>(std::strtoul(env, nullptr, 10)), cap);
+				BACKEND_WARNF("PHYSX_BACKEND_THREADS: %u dispatcher thread(s) (Unity asked for %u)", count, requested);
+				return count;
+			}
 			return std::min(std::max(requested, 1u), cap);
 		}
 
