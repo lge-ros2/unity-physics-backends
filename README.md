@@ -120,6 +120,8 @@ Set `BACKEND_DIAG=1`, or create an empty file named `BACKEND_DIAG` in the workin
 
 `PHYSX_BACKEND_THREADS=<n>` overrides the number of PhysX dispatcher threads (Unity's job worker count, capped at 8, otherwise); `0` runs every PhysX task on the simulating thread, to rule out threading when results differ between runs.
 
+`PHYSX_BACKEND_SOLVER_RESIDUAL=0` creates scenes without solver residual reporting (on by default; PhysX can only set it when a scene is created), which turns off the residual entry points of the side channel.
+
 [docs/physics-settings-mapping.md](docs/physics-settings-mapping.md) lists how each Physics setting reaches PhysX.
 
 ## Side channel
@@ -130,6 +132,7 @@ PhysX features the Unity physics API does not forward are reached through C entr
 |---|---|---|
 | 1 | `PhysicsBackend_FindObject(id)`: shape, link, body or none | `FindObject(obj)` |
 | 2 | `PhysicsBackend_ShareCollisionGroup(link, withLink)`: the articulation of `link` joins the collision group of the one of `withLink`, so none of their links collide (kept across rebuilds, until destroyed) | `ShareCollisionGroup(body, with)` |
+| 3 | `PhysicsBackend_GetSceneSolverResidual(id, out)` and `PhysicsBackend_GetArticulationSolverResidual(link, out)`: solver residual of the last step (position and velocity iteration, rms and max) for the whole scene of the object, or for the joints inside one articulation (contacts left out). `Unsupported` on PhysX 4.1 or with `PHYSX_BACKEND_SOLVER_RESIDUAL=0` | `GetSceneSolverResidual(obj, out r)`, `GetArticulationSolverResidual(body, out r)` |
 
 ## License
 

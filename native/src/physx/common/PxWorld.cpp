@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <thread>
 
 namespace backend::pxw
@@ -35,6 +36,13 @@ namespace backend::pxw
 				return count;
 			}
 			return std::min(std::max(requested, 1u), cap);
+		}
+
+		// Solver residuals (PhysicsBackend_Get*SolverResidual) are reported unless PHYSX_BACKEND_SOLVER_RESIDUAL=0.
+		bool SolverResidualReporting()
+		{
+			const char* env = std::getenv("PHYSX_BACKEND_SOLVER_RESIDUAL");
+			return env == nullptr || std::strcmp(env, "0") != 0;
 		}
 
 		void CreateWorld(Handle, const Context&, Command& c)
@@ -79,6 +87,7 @@ namespace backend::pxw
 				BACKEND_WARNF("PhysX %d supports patch friction only; frictionType=%d ignored", compat::kPhysXMajor, frictionKind);
 			}
 			compat::ApplyAdaptiveForce(desc, cmd.enableAdaptiveForce);
+			compat::ApplySolverResidualReporting(desc, SolverResidualReporting());
 
 			using Mode = Physics::ContactPairsMode;
 			if ((cmd.contactPairsMode & Mode::EnableKinematicKinematicPairs) != Mode::DefaultContactPairs)

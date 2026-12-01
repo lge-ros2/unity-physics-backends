@@ -1,6 +1,7 @@
 #include "physx/common/PxSideChannel.h"
 #include "physx/common/PxArticulation.h"
 #include "physx/common/PxFilter.h"
+#include "PxCompat.h"
 
 #include "IUnityInterface.h"
 
@@ -188,4 +189,79 @@ extern "C" UNITY_INTERFACE_EXPORT int32_t PhysicsBackend_ShareCollisionGroup(uin
 		}
 	}
 	return kSideChannelOk;
+}
+
+namespace
+{
+	// The world of the link, body or shape that carries entityId; locks it while `use` runs.
+	template <typename F>
+	int32_t WithWorldOf(uint64_t entityId, F&& use)
+	{
+		Handle h = nullptr;
+		if (FindByEntityId(entityId, Kind::Link, h))
+		{
+			Lock lock(Target{ Kind::Link, h });
+			const LinkObj* l = lock ? lock.get<LinkObj>() : nullptr;
+			return l != nullptr && l->art != nullptr ? use(l->art->world) : kSideChannelNotFound;
+		}
+		if (FindByEntityId(entityId, Kind::Body, h))
+		{
+			Lock lock(Target{ Kind::Body, h });
+			const BodyObj* b = lock ? lock.get<BodyObj>() : nullptr;
+			return b != nullptr ? use(b->world) : kSideChannelNotFound;
+		}
+		if (FindByEntityId(entityId, Kind::Shape, h))
+		{
+			Lock lock(Target{ Kind::Shape, h });
+			const ShapeObj* s = lock ? lock.get<ShapeObj>() : nullptr;
+			if (s == nullptr)
+			{
+				return kSideChannelNotFound;
+			}
+			WorldObj* world = s->owner != nullptr ? s->owner->world
+				: s->ownerLink != nullptr && s->ownerLink->art != nullptr ? s->ownerLink->art->world : nullptr;
+			return use(world);
+		}
+		return kSideChannelNotFound;
+	}
+}
+
+// Residuals of the last simulation step: out[0..3] = position iteration rms, max, velocity iteration rms, max (the
+// impulses the solver still applied in its last iteration; 0 when fully converged).
+// Scene: every constraint of the world of the object (contacts, joints, articulations). Unsupported when the world
+// was created with reporting off (PHYSX_BACKEND_SOLVER_RESIDUAL=0) or on PhysX 4.1.
+extern "C" UNITY_INTERFACE_EXPORT int32_t PhysicsBackend_GetSceneSolverResidual(uint64_t entityId, float* out)
+{
+	if (out == nullptr)
+	{
+		return kSideChannelInvalidArgument;
+	}
+	return WithWorldOf(entityId, [&](WorldObj* world) {
+		if (world == nullptr || world->scene == nullptr)
+		{
+			return static_cast<int32_t>(kSideChannelNotFound);
+		}
+		return static_cast<int32_t>(backend::compat::ReadSceneSolverResidual(*world->scene, out) ? kSideChannelOk : kSideChannelUnsupported);
+	});
+}
+
+// Articulation of the link: its internal joints only (PhysX leaves contacts and external joints out).
+extern "C" UNITY_INTERFACE_EXPORT int32_t PhysicsBackend_GetArticulationSolverResidual(uint64_t linkEntityId, float* out)
+{
+	if (out == nullptr)
+	{
+		return kSideChannelInvalidArgument;
+	}
+	Handle h = nullptr;
+	if (!FindByEntityId(linkEntityId, Kind::Link, h))
+	{
+		return kSideChannelNotFound;
+	}
+	Lock lock(Target{ Kind::Link, h });
+	const LinkObj* l = lock ? lock.get<LinkObj>() : nullptr;
+	if (l == nullptr || l->art == nullptr || l->art->art == nullptr || !l->art->inPxScene)
+	{
+		return kSideChannelNotFound;
+	}
+	return backend::compat::ReadArticulationSolverResidual(*l->art->art, out) ? kSideChannelOk : kSideChannelUnsupported;
 }

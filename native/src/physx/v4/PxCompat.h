@@ -76,4 +76,19 @@ namespace backend::compat
 	{
 		return shape.getGeometry();
 	}
+
+	// PhysX 4.1 has no solver residual.
+	inline void ApplySolverResidualReporting(physx::PxSceneDesc&, bool)
+	{
+	}
+
+	inline bool ReadSceneSolverResidual(const physx::PxScene&, float[4])
+	{
+		return false;
+	}
+
+	inline bool ReadArticulationSolverResidual(const physx::PxArticulationReducedCoordinate&, float[4])
+	{
+		return false;
+	}
 }
