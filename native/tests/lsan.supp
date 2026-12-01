@@ -1,3 +1,0 @@
-# LeakSanitizer suppressions for BACKEND_SANITIZE test runs.
-# The sanitizer runtimes allocate once while a sanitized backend is dlopen-ed and never free it.
-leak:_dl_init

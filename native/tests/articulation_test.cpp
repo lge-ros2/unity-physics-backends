@@ -1889,7 +1889,9 @@ int main(int argc, char** argv)
 	SdkData::ShutdownSdk shutdown;
 	Run(nullptr, Context(), SDK::ShutdownSdk, shutdown);
 	unload();
+#ifndef TESTS_KEEP_BACKEND_LOADED
 	dlclose(lib);
+#endif
 	Check(g_errorLogs == 0, "no backend error logs");
 	std::printf("articulation_test: %d checks, %d failures, %d error logs -> %s\n", g_checks, g_failures, g_errorLogs,
 		g_failures == 0 ? "PASS" : "FAIL");

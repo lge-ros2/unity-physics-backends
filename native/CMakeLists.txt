@@ -204,10 +204,13 @@ if (BUILD_TESTS AND PHYSX5_LINK_PHYSX AND NOT WIN32)
 	add_test(NAME fall_test_single_thread COMMAND fall_test)
 	set_tests_properties(articulation_test_single_thread fall_test_single_thread PROPERTIES ENVIRONMENT PHYSX_BACKEND_THREADS=0)
 	if (BACKEND_SANITIZE)
+		# A dlclose-d backend leaves the memory its statically linked libstdc++ took at load time unreachable, which
+		# LeakSanitizer reports; it would also leave leaks inside the backend without symbols. Keep it loaded.
+		foreach (test_target fall_test query_test mesh_test event_test joint_test articulation_test side_channel_test)
+			target_compile_definitions(${test_target} PRIVATE TESTS_KEEP_BACKEND_LOADED=1)
+		endforeach()
 		get_property(BACKEND_TESTS DIRECTORY PROPERTY TESTS)
-		set_property(TEST ${BACKEND_TESTS} APPEND PROPERTY ENVIRONMENT
-			"LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tests/lsan.supp"
-			"UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1")
+		set_property(TEST ${BACKEND_TESTS} APPEND PROPERTY ENVIRONMENT "UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1")
 	endif()
 endif()
 
