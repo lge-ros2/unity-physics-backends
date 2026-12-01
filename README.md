@@ -4,7 +4,7 @@ Native physics backends for Unity's GameObject physics, built on the Physics Bac
 
 [![Unity](https://img.shields.io/badge/Unity-6.6-black.svg?style=flat&logo=unity)](https://unity.com/) [![C++17](https://img.shields.io/badge/C++-17-blue.svg?style=flat&logo=cplusplus)](https://isocpp.org/) [![C#](https://img.shields.io/badge/C%23-Unity%20package-239120.svg?style=flat&logo=csharp)](https://learn.microsoft.com/dotnet/csharp/) [![CMake](https://img.shields.io/badge/CMake-3.10+-064F8C.svg?style=flat&logo=cmake)](https://cmake.org/) [![PhysX](https://img.shields.io/badge/PhysX-5.6.1-76B900.svg?style=flat&logo=nvidia)](https://github.com/NVIDIA-Omniverse/PhysX) [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-lightgrey.svg?style=flat)](#install) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Build](https://github.com/lge-ros2/unity-physics-backends/actions/workflows/build.yml/badge.svg)](https://github.com/lge-ros2/unity-physics-backends/actions/workflows/build.yml)
 
-Status: **0.1.2**. The `PhysX 5` backend simulates rigid bodies, colliders (primitives, convex/triangle meshes, heightfields), joints, articulations with drives, scene queries and collision/trigger events on PhysX 5.6.1 (CPU). It is the default physics engine of [CLOiSim](https://github.com/lge-ros2/cloisim). See [Limitations](#limitations).
+Status: **0.2.0**. The `PhysX 5` backend simulates rigid bodies, colliders (primitives, convex/triangle meshes, heightfields), joints, articulations with drives, scene queries and collision/trigger events on PhysX 5.6.1 (CPU). It is the default physics engine of [CLOiSim](https://github.com/lge-ros2/cloisim). See [Limitations](#limitations).
 
 ## Layout
 
@@ -21,7 +21,7 @@ Unity 6000.6.3f1 or newer, Linux / Windows x86_64 editor and Standalone player.
 Add to `Packages/manifest.json`:
 
 ```json
-"com.lge-ros2.physics-backend.physx5": "https://github.com/lge-ros2/unity-physics-backends.git?path=/packages/com.lge-ros2.physics-backend.physx5#upm/v0.1.2"
+"com.lge-ros2.physics-backend.physx5": "https://github.com/lge-ros2/unity-physics-backends.git?path=/packages/com.lge-ros2.physics-backend.physx5#upm/v0.2.0"
 ```
 
 On first load the editor installer copies the native libraries into `Assets/Plugins/PhysX5Backend/linux/` and `.../windows/` (both, so either editor can build a player for the other OS) and logs a warning asking for an editor restart. Restart once so the library is loaded; until then Unity falls back to the null backend and nothing is simulated. Add `Assets/Plugins/PhysX5Backend/` to your `.gitignore`.
