@@ -47,6 +47,7 @@ namespace
 	using GetVersionFn = uint32_t (*)();
 	using FindObjectFn = int32_t (*)(uint64_t);
 	using ShareCollisionGroupFn = int32_t (*)(uint64_t, uint64_t);
+	using ResidualFn = int32_t (*)(uint64_t, float*);
 
 	BackendEntryPoint g_entry = nullptr;
 	int g_errorLogs = 0;
@@ -302,6 +303,57 @@ namespace
 		return separation;
 	}
 
+	void SetIterations(Handle world, Handle art, uint32_t position, uint32_t velocity)
+	{
+		ArticulationData::SetSolverIterationsOverride si{};
+		si.positionIterations = position;
+		si.velocityIterations = velocity;
+		Run(art, Context(world, art), Articulation::SetSolverIterationsOverride, si);
+	}
+
+	// A static floor (top at y = 0) and four 0.2 m box articulations stacked on it with the given iterations;
+	// returns the scene residual (read through the top box) after `seconds`.
+	int32_t StackResidual(ResidualFn sceneResidual, uint32_t positionIterations, float seconds, float out[4])
+	{
+		Handle world = CreateWorld();
+		WorldData::CreateBody cb{};
+		cb.pose = Physics::Pose(0, -0.5f, 0, 0, 0, 0, 1);
+		cb.isStatic = true;
+		cb.flags = Physics::BodyFlags::Simulated;
+		cb.userData = FakeEngineObject(5000);
+		Run(world, Context(world, nullptr), World::CreateBody, cb);
+		ShapeData::CreateShape cs{};
+		cs.geom.type = Physics::GeometryType::Box;
+		cs.geom.boxGeometry.halfExtents = Physics::Vec3(5.0f, 0.5f, 5.0f);
+		cs.materialPtr = g_defaultMaterial;
+		cs.flags = Physics::ShapeFlags::SceneQuery;
+		Run(nullptr, Context(world, nullptr), Shape::CreateShape, cs);
+		ShapeData::SetFilterData sf{};
+		sf.data.belongsTo = 1;
+		sf.data.collidesWith = 1;
+		Run(cs.value, Context(world, nullptr), Shape::SetFilterData, sf);
+		AttachToBody(world, cb.outBody, cs.value);
+		Handle floorList[1] = { cb.outBody };
+		WorldData::AddActorsToScene aa{};
+		aa.actors = floorList;
+		aa.bufferSize = 1;
+		Run(world, Context(world, nullptr), World::AddActorsToScene, aa);
+		for (int i = 0; i < 4; ++i)
+		{
+			Handle link = nullptr;
+			Handle art = CreateFreeBoxArticulation(world, 0.0f, 5001 + i, link);
+			ArticulationLinkData::SetPose sp{};
+			sp.value = Physics::Pose(0.0f, 0.1f + 0.2f * i, 0.0f, 0, 0, 0, 1);
+			sp.awake = true;
+			Run(link, Context(world, link), Articulation::SetLinkPose, sp);
+			SetIterations(world, art, positionIterations, 1);
+		}
+		Simulate(world, static_cast<int>(seconds / 0.01f));
+		const int32_t result = sceneResidual(5004, out);
+		DestroyWorld(world);
+		return result;
+	}
+
 	void DestroyLink(Handle world, Handle art, Handle link)
 	{
 		ArticulationData::DestroyLink dl{};
@@ -324,7 +376,10 @@ int main(int argc, char** argv)
 	auto getVersion = reinterpret_cast<GetVersionFn>(dlsym(lib, "PhysicsBackend_GetSideChannelVersion"));
 	auto findObject = reinterpret_cast<FindObjectFn>(dlsym(lib, "PhysicsBackend_FindObject"));
 	auto shareCollisionGroup = reinterpret_cast<ShareCollisionGroupFn>(dlsym(lib, "PhysicsBackend_ShareCollisionGroup"));
-	if (load == nullptr || unload == nullptr || getVersion == nullptr || findObject == nullptr || shareCollisionGroup == nullptr)
+	auto sceneResidual = reinterpret_cast<ResidualFn>(dlsym(lib, "PhysicsBackend_GetSceneSolverResidual"));
+	auto articulationResidual = reinterpret_cast<ResidualFn>(dlsym(lib, "PhysicsBackend_GetArticulationSolverResidual"));
+	if (load == nullptr || unload == nullptr || getVersion == nullptr || findObject == nullptr || shareCollisionGroup == nullptr
+		|| sceneResidual == nullptr || articulationResidual == nullptr)
 	{
 		std::printf("missing plugin exports\n");
 		return 2;
@@ -412,6 +467,43 @@ int main(int argc, char** argv)
 			Check(shareCollisionGroup(4102, 4101) == 0, "sharing within one articulation is a no-op");
 			DestroyWorld(world);
 		}
+	}
+
+	// ---- (c) solver residuals ----
+	std::printf("[c] solver residual\n");
+	{
+		Check(getVersion() >= 3, "side channel version has the solver residuals");
+		float coarse[4] = {};
+		float fine[4] = {};
+		const int32_t coarseResult = StackResidual(sceneResidual, 4, 0.05f, coarse);
+		const int32_t fineResult = StackResidual(sceneResidual, 32, 0.05f, fine);
+		std::printf("  stack of 4 boxes, position residual rms/max: %.3g/%.3g with 4 iterations, %.3g/%.3g with 32\n",
+			coarse[0], coarse[1], fine[0], fine[1]);
+#if FALL_TEST_SDK == 4
+		Check(coarseResult == -2 && fineResult == -2, "PhysX 4.1 reports the residual as unsupported");
+#else
+		Check(coarseResult == 0 && fineResult == 0, "scene residual of a world with contacts");
+		Check(coarse[0] > 0.0f && coarse[1] >= coarse[0] && coarse[3] >= coarse[2], "residual of a stack is positive, max >= rms");
+		Check(fine[0] < coarse[0], "more position iterations leave a smaller residual");
+
+		{
+			Handle world = CreateWorld();
+			Handle link = nullptr;
+			CreateFreeBoxArticulation(world, 0.0f, 5101, link);
+			Simulate(world, 2);
+			float r[4] = { -1, -1, -1, -1 };
+			Check(articulationResidual(5101, r) == 0 && r[0] == 0.0f && r[1] == 0.0f, "an articulation without joints has no residual");
+			Check(articulationResidual(9999, r) == -1 && sceneResidual(9999, r) == -1, "unknown objects are reported");
+			Check(articulationResidual(5101, nullptr) == -3, "a missing output is an invalid argument");
+			DestroyWorld(world);
+		}
+		{
+			setenv("PHYSX_BACKEND_SOLVER_RESIDUAL", "0", 1);
+			float off[4] = {};
+			Check(StackResidual(sceneResidual, 4, 0.02f, off) == -2, "a world created with reporting off says unsupported");
+			unsetenv("PHYSX_BACKEND_SOLVER_RESIDUAL");
+		}
+#endif
 	}
 
 	SdkData::ShutdownSdk shutdown;

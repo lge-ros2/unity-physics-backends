@@ -75,4 +75,44 @@ namespace backend::compat
 		holder.storeAny(shape.getGeometry());
 		return holder;
 	}
+
+	// Solver residual reporting (PxSceneFlag::eENABLE_SOLVER_RESIDUAL_REPORTING, scene creation only).
+	inline void ApplySolverResidualReporting(physx::PxSceneDesc& desc, bool enabled)
+	{
+		if (enabled)
+		{
+			desc.flags |= physx::PxSceneFlag::eENABLE_SOLVER_RESIDUAL_REPORTING;
+		}
+	}
+
+	// out: position iteration rms and max, velocity iteration rms and max of the last step. False when not reported.
+	inline bool ReadSceneSolverResidual(const physx::PxScene& scene, float out[4])
+	{
+		if (!(scene.getFlags() & physx::PxSceneFlag::eENABLE_SOLVER_RESIDUAL_REPORTING))
+		{
+			return false;
+		}
+		const physx::PxSceneResidual r = scene.getSolverResidual();
+		out[0] = r.positionIterationResidual.rmsResidual;
+		out[1] = r.positionIterationResidual.maxResidual;
+		out[2] = r.velocityIterationResidual.rmsResidual;
+		out[3] = r.velocityIterationResidual.maxResidual;
+		return true;
+	}
+
+	// Same for the joints inside one articulation (no contacts, no external joints).
+	inline bool ReadArticulationSolverResidual(const physx::PxArticulationReducedCoordinate& articulation, float out[4])
+	{
+		const physx::PxScene* scene = articulation.getScene();
+		if (scene == nullptr || !(scene->getFlags() & physx::PxSceneFlag::eENABLE_SOLVER_RESIDUAL_REPORTING))
+		{
+			return false;
+		}
+		const physx::PxArticulationResidual r = articulation.getSolverResidual();
+		out[0] = r.positionIterationResidual.rmsResidual;
+		out[1] = r.positionIterationResidual.maxResidual;
+		out[2] = r.velocityIterationResidual.rmsResidual;
+		out[3] = r.velocityIterationResidual.maxResidual;
+		return true;
+	}
 }

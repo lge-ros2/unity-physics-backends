@@ -26,6 +26,20 @@ namespace Lge.PhysicsBackend.PhysX5
 			Unavailable = -100,
 		}
 
+		// Solver residual of the last simulation step: the impulses (N·s, N·m·s for angular constraints) the solver still
+		// applied in its last position and velocity iteration. 0 when the solver converged.
+		[StructLayout(LayoutKind.Sequential)]
+		public struct SolverResidual
+		{
+			public float positionRms;
+			public float positionMax;
+			public float velocityRms;
+			public float velocityMax;
+
+			public override string ToString() =>
+				$"position rms {positionRms:G4} max {positionMax:G4}, velocity rms {velocityRms:G4} max {velocityMax:G4}";
+		}
+
 		public enum ObjectKind
 		{
 			None = 0,
@@ -48,6 +62,12 @@ namespace Lge.PhysicsBackend.PhysX5
 
 		[DllImport(Library)]
 		private static extern int PhysicsBackend_ShareCollisionGroup(ulong linkEntityId, ulong withLinkEntityId);
+
+		[DllImport(Library)]
+		private static extern int PhysicsBackend_GetSceneSolverResidual(ulong entityId, out SolverResidual residual);
+
+		[DllImport(Library)]
+		private static extern int PhysicsBackend_GetArticulationSolverResidual(ulong linkEntityId, out SolverResidual residual);
 
 		private static readonly object _lock = new object();
 		private static bool _resolved;
@@ -105,6 +125,38 @@ namespace Lge.PhysicsBackend.PhysX5
 				return Result.InvalidArgument;
 			}
 			return (Result)PhysicsBackend_ShareCollisionGroup(EntityIdOf(body), EntityIdOf(with));
+		}
+
+		// Residual of the whole physics scene `obj` (a Collider, Rigidbody or ArticulationBody) is in: contacts, joints and
+		// articulations. Unsupported when the scene was created with PHYSX_BACKEND_SOLVER_RESIDUAL=0. Needs version 3.
+		public static Result GetSceneSolverResidual(UnityEngine.Object obj, out SolverResidual residual)
+		{
+			residual = default;
+			if (!IsAvailable || _version < 3)
+			{
+				return Result.Unavailable;
+			}
+			if (obj == null)
+			{
+				return Result.InvalidArgument;
+			}
+			return (Result)PhysicsBackend_GetSceneSolverResidual(EntityIdOf(obj), out residual);
+		}
+
+		// Residual of the joints inside the articulation of `body` (PhysX leaves its contacts and external joints out).
+		// Needs version 3.
+		public static Result GetArticulationSolverResidual(ArticulationBody body, out SolverResidual residual)
+		{
+			residual = default;
+			if (!IsAvailable || _version < 3)
+			{
+				return Result.Unavailable;
+			}
+			if (body == null)
+			{
+				return Result.InvalidArgument;
+			}
+			return (Result)PhysicsBackend_GetArticulationSolverResidual(EntityIdOf(body), out residual);
 		}
 
 		private static bool Resolve(out uint version)
