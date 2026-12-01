@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Side channel (version 1): C entry points `PhysicsBackend_*` that name backend objects by the Unity EntityId of their Collider, Rigidbody or ArticulationBody, for PhysX features the Unity physics API does not forward. `PhysicsBackend_FindObject` reports which backend object an id maps to.
+- `Lge.PhysicsBackend.PhysX5.PhysX5Native`: C# wrapper of the side channel, inactive (no native calls) unless PhysX 5 is the active backend.
+
 ## [0.1.2]
 
 - Wheel (1-DOF spherical) joint positions are continuous instead of wrapping at +-pi; drive targets beyond +-pi converge; limited axes clamp drive targets.

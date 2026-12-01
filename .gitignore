@@ -1,5 +1,6 @@
 # CMake / native build
 native/build/
+native/build-*/
 build/
 *.o
 *.a

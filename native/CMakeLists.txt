@@ -26,7 +26,6 @@ set(PHYSX_SDK 5 CACHE STRING "PhysX SDK to link: 5 = PhysX 5.x backend (shipped)
 set_property(CACHE PHYSX_SDK PROPERTY STRINGS 5 4)
 option(PHYSX5_LINK_PHYSX "Link the PhysX SDK (third_party/PhysX4 or PhysX5) into the backend" ON)
 option(BUILD_TESTS "Build the native test executables (tests/*.cpp)" OFF)
-
 if (PHYSX_SDK EQUAL 4)
 	set(BACKEND_TARGET PhysX4RefBackend)
 else()
@@ -64,6 +63,7 @@ if (PHYSX5_LINK_PHYSX)
 		src/physx/common/PxJoint.cpp
 		src/physx/common/PxMesh.cpp
 		src/physx/common/PxArticulation.cpp
+		src/physx/common/PxSideChannel.cpp
 		src/physx/v${PHYSX_SDK}/PxArticulationBackend.cpp
 		src/physx/v${PHYSX_SDK}/PxCookingBackend.cpp)
 	target_compile_definitions(${BACKEND_TARGET} PRIVATE PHYSX5_LINK_PHYSX=1)
@@ -169,7 +169,19 @@ if (BUILD_TESTS AND PHYSX5_LINK_PHYSX AND NOT WIN32)
 		FALL_TEST_BACKEND_PATH="$<TARGET_FILE:${BACKEND_TARGET}>"
 		FALL_TEST_SDK=${PHYSX_SDK})
 
+	add_executable(side_channel_test tests/side_channel_test.cpp)
+	target_include_directories(side_channel_test SYSTEM PRIVATE
+		${CMAKE_CURRENT_SOURCE_DIR}/third_party/unity
+		${CMAKE_CURRENT_SOURCE_DIR}/third_party/unity/PhysicsBackend)
+	target_compile_options(side_channel_test PRIVATE -Wall -Wextra)
+	target_link_libraries(side_channel_test PRIVATE dl)
+	add_dependencies(side_channel_test ${BACKEND_TARGET})
+	target_compile_definitions(side_channel_test PRIVATE
+		FALL_TEST_BACKEND_PATH="$<TARGET_FILE:${BACKEND_TARGET}>"
+		FALL_TEST_SDK=${PHYSX_SDK})
+
 	enable_testing()
+	add_test(NAME side_channel_test COMMAND side_channel_test)
 	add_test(NAME articulation_test COMMAND articulation_test)
 	add_test(NAME joint_test COMMAND joint_test)
 	add_test(NAME event_test COMMAND event_test)
