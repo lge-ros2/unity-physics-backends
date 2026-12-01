@@ -26,6 +26,17 @@ set(PHYSX_SDK 5 CACHE STRING "PhysX SDK to link: 5 = PhysX 5.x backend (shipped)
 set_property(CACHE PHYSX_SDK PROPERTY STRINGS 5 4)
 option(PHYSX5_LINK_PHYSX "Link the PhysX SDK (third_party/PhysX4 or PhysX5) into the backend" ON)
 option(BUILD_TESTS "Build the native test executables (tests/*.cpp)" OFF)
+set(BACKEND_SANITIZE "" CACHE STRING "Diagnostics only, never ship: sanitizers for the backend, the PhysX SDK and the tests (GCC/Clang), e.g. address,undefined")
+
+if (BACKEND_SANITIZE)
+	add_compile_options(-fsanitize=${BACKEND_SANITIZE} -fno-omit-frame-pointer)
+	add_link_options(-fsanitize=${BACKEND_SANITIZE})
+	if (BACKEND_SANITIZE MATCHES "undefined")
+		# The PhysX SDK is built without RTTI, so UBSan's vptr check reports every virtual call into it.
+		add_compile_options(-fno-sanitize=vptr)
+	endif()
+endif()
+
 if (PHYSX_SDK EQUAL 4)
 	set(BACKEND_TARGET PhysX4RefBackend)
 else()
@@ -192,6 +203,12 @@ if (BUILD_TESTS AND PHYSX5_LINK_PHYSX AND NOT WIN32)
 	add_test(NAME articulation_test_single_thread COMMAND articulation_test)
 	add_test(NAME fall_test_single_thread COMMAND fall_test)
 	set_tests_properties(articulation_test_single_thread fall_test_single_thread PROPERTIES ENVIRONMENT PHYSX_BACKEND_THREADS=0)
+	if (BACKEND_SANITIZE)
+		get_property(BACKEND_TESTS DIRECTORY PROPERTY TESTS)
+		set_property(TEST ${BACKEND_TESTS} APPEND PROPERTY ENVIRONMENT
+			"LSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tests/lsan.supp"
+			"UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1")
+	endif()
 endif()
 
 set(PHYSX5_DEFAULT_INSTALL_DIR

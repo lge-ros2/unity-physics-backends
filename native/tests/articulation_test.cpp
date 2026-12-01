@@ -1455,6 +1455,13 @@ int main(int argc, char** argv)
 				ArticulationData::ReleaseDataBuffer rb{};
 				rb.value.data = reinterpret_cast<const float*>(bogus);
 				Run(t, ctx, Articulation::ReleaseDataBuffer, rb);
+				// whatever the backend handed out is the caller's to release, as Unity does
+				for (const Physics::FloatBuffer& handedOut : { gjp.value, gdj.value })
+				{
+					ArticulationData::ReleaseDataBuffer rj{};
+					rj.value = handedOut;
+					Run(t, ctx, Articulation::ReleaseDataBuffer, rj);
+				}
 				ArticulationData::DestroyLink dl{};
 				dl.value = t == p.root ? nullptr : t;
 				Run(t, ctx, Articulation::DestroyLink, dl);
