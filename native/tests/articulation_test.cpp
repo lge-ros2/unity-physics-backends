@@ -1455,6 +1455,13 @@ int main(int argc, char** argv)
 				ArticulationData::ReleaseDataBuffer rb{};
 				rb.value.data = reinterpret_cast<const float*>(bogus);
 				Run(t, ctx, Articulation::ReleaseDataBuffer, rb);
+				// whatever the backend handed out is the caller's to release, as Unity does
+				for (const Physics::FloatBuffer& handedOut : { gjp.value, gdj.value })
+				{
+					ArticulationData::ReleaseDataBuffer rj{};
+					rj.value = handedOut;
+					Run(t, ctx, Articulation::ReleaseDataBuffer, rj);
+				}
 				ArticulationData::DestroyLink dl{};
 				dl.value = t == p.root ? nullptr : t;
 				Run(t, ctx, Articulation::DestroyLink, dl);
@@ -1739,6 +1746,138 @@ int main(int argc, char** argv)
 		DestroyWorld(world);
 	}
 
+	// ---- (r) a reset restores everything: the same written state gives the same trajectory whatever ran before ----
+	std::printf("[r] reset repeatability\n");
+	for (const JointType type : { JointType::Hinge, JointType::BallAndSocket })
+	{
+		Handle world = CreateWorld(-9.81f);
+		Handle art = CreateArticulation(world, kFixedFlags);
+		Handle root = CreateLink(world, art, nullptr, Physics::Pose(0, 5, 0, 0, 0, 0, 1));
+		LinkAttachBox(world, root, 0.1f, 0.1f, 0.1f, 5.0f);
+		// three 0.5 m links along +X, each hinged (about world Z) at the end of the previous one
+		std::vector<Handle> chain;
+		Handle parent = root;
+		for (int i = 1; i <= 3; ++i)
+		{
+			Handle l = CreateLink(world, art, parent, Physics::Pose(0.5f * i - 0.25f, 5, 0, 0, 0, 0, 1));
+			LinkJointType(world, l, type);
+			LinkFrames(world, l, AxisFrame(i == 1 ? 0.0f : 0.25f, 0, 0, 2), AxisFrame(-0.25f, 0, 0, 2));
+			LinkAxisLock(world, l, ConstraintAxis::AngularX, JointDofLock::Limited);
+			LinkLimit(world, l, ConstraintAxis::AngularX, -2.0f, 2.0f);
+			LinkAttachBox(world, l, 0.25f, 0.05f, 0.05f, 1.0f);
+			LinkDamping(world, l, 0.0f, 0.0f);
+			chain.push_back(l);
+			parent = l;
+		}
+		AddArticulationToScene(world, art);
+
+		auto runOnce = [&](float historySeconds, float historyTarget) {
+			for (Handle l : chain)
+			{
+				LinkDrive(world, l, ConstraintAxis::AngularX, 200.0f, 5.0f, 1e6f, historyTarget);
+			}
+			Step(world, historySeconds);
+			for (Handle l : chain)
+			{
+				LinkDrive(world, l, ConstraintAxis::AngularX, 200.0f, 5.0f, 1e6f, 0.0f);
+				SetJointPosition(world, l, 0.3f);
+				SetJointVelocity(world, l, 0.0f);
+			}
+			Step(world, 0.5f);
+			std::vector<float> out;
+			for (Handle l : chain)
+			{
+				out.push_back(JointPosition(world, l).coordinate.x);
+				const Physics::Pose pose = LinkPose(world, l);
+				out.push_back(pose.pos.x);
+				out.push_back(pose.pos.y);
+			}
+			return out;
+		};
+		const auto first = runOnce(0.0f, 0.0f);
+		const auto second = runOnce(0.37f, 1.2f);
+		const auto third = runOnce(0.21f, -0.8f);
+		float d12 = 0.0f;
+		float d13 = 0.0f;
+		for (size_t i = 0; i < first.size(); ++i)
+		{
+			d12 = std::max(d12, std::fabs(first[i] - second[i]));
+			d13 = std::max(d13, std::fabs(first[i] - third[i]));
+		}
+		std::printf("  %s: max difference after a reset %.3g / %.3g (q1 %.6f)\n", type == JointType::Hinge ? "hinge" : "1-DOF ball",
+			d12, d13, first[0]);
+		Check(d12 == 0.0f && d13 == 0.0f, "a reset makes the trajectory independent of the history");
+		DestroyWorld(world);
+	}
+
+	// ---- (r2) the same with a free base standing on a floor: contacts must not carry history across a reset ----
+	std::printf("[r2] reset repeatability with contacts\n");
+	{
+		Handle world = CreateWorld(-9.81f);
+		CreateFloor(world);
+		Handle art = CreateArticulation(world, kFreeFlags);
+		const Physics::Pose start(0, 0.65f, 0, 0, 0, 0, 1);
+		Handle root = CreateLink(world, art, nullptr, start);
+		LinkAttachBox(world, root, 0.3f, 0.05f, 0.2f, 4.0f);
+		// two legs hinged under the body (about world Z), each standing on its foot box
+		std::vector<Handle> legs;
+		for (const float x : { -0.25f, 0.25f })
+		{
+			Handle leg = CreateLink(world, art, root, Physics::Pose(x, 0.3f, 0, 0, 0, 0, 1));
+			LinkJointType(world, leg, JointType::Hinge);
+			LinkFrames(world, leg, AxisFrame(x, -0.05f, 0, 2), AxisFrame(0, 0.3f, 0, 2));
+			LinkAxisLock(world, leg, ConstraintAxis::AngularX, JointDofLock::Limited);
+			LinkLimit(world, leg, ConstraintAxis::AngularX, -1.0f, 1.0f);
+			LinkAttachBox(world, leg, 0.05f, 0.3f, 0.15f, 1.0f);
+			LinkDrive(world, leg, ConstraintAxis::AngularX, 500.0f, 20.0f, 1e6f, 0.0f);
+			legs.push_back(leg);
+		}
+		AddArticulationToScene(world, art);
+
+		auto runOnce = [&](float historySeconds, float push) {
+			SetRootLinearVelocity(world, root, Physics::Vec3(push, 0.0f, 0.0f));
+			Step(world, historySeconds);
+			ArticulationLinkData::SetPose teleport{};
+			teleport.value = start;
+			teleport.awake = true;
+			Run(root, Context(world, root), Articulation::SetLinkPose, teleport);
+			SetRootLinearVelocity(world, root, Physics::Vec3(0.0f, 0.0f, 0.0f));
+			ArticulationLinkData::SetAngularVelocity sa{};
+			sa.value = Physics::Vec3(0.0f, 0.0f, 0.0f);
+			sa.awake = true;
+			Run(root, Context(world, root), Articulation::SetLinkAngularVelocity, sa);
+			for (Handle leg : legs)
+			{
+				SetJointPosition(world, leg, 0.1f);
+				SetJointVelocity(world, leg, 0.0f);
+			}
+			Step(world, 1.0f);
+			const Physics::Pose pose = LinkPose(world, root);
+			return std::vector<float>{ pose.pos.x, pose.pos.y, pose.pos.z, JointPosition(world, legs[0]).coordinate.x,
+				JointPosition(world, legs[1]).coordinate.x };
+		};
+		const auto first = runOnce(0.0f, 0.0f);
+		const auto second = runOnce(0.6f, 2.0f);
+		const auto third = runOnce(0.3f, -1.0f);
+		float d12 = 0.0f;
+		float d13 = 0.0f;
+		for (size_t i = 0; i < first.size(); ++i)
+		{
+			d12 = std::max(d12, std::fabs(first[i] - second[i]));
+			d13 = std::max(d13, std::fabs(first[i] - third[i]));
+		}
+		std::printf("  standing: max difference after a reset %.3g / %.3g (body y %.4f)\n", d12, d13, first[1]);
+		Check(first[1] > 0.3f, "the two-legged body stays standing");
+#if FALL_TEST_SDK == 4
+		// Known difference of the PhysX 4.1 reference build (the reset teleports a body that stays in contact; not
+		// investigated, the reference backend is not shipped): reported, not checked.
+		std::printf("  (PhysX 4.1: not checked)\n");
+#else
+		Check(d12 == 0.0f && d13 == 0.0f, "a reset makes a trajectory with floor contacts independent of the history");
+#endif
+		DestroyWorld(world);
+	}
+
 	// a world with a live articulation is left for ShutdownSdk to clean up
 	Handle leftoverWorld = CreateWorld(-9.81f);
 	Pendulum leftover = BuildPendulum(leftoverWorld, 5.0f);
@@ -1750,7 +1889,9 @@ int main(int argc, char** argv)
 	SdkData::ShutdownSdk shutdown;
 	Run(nullptr, Context(), SDK::ShutdownSdk, shutdown);
 	unload();
+#ifndef TESTS_KEEP_BACKEND_LOADED
 	dlclose(lib);
+#endif
 	Check(g_errorLogs == 0, "no backend error logs");
 	std::printf("articulation_test: %d checks, %d failures, %d error logs -> %s\n", g_checks, g_failures, g_errorLogs,
 		g_failures == 0 ? "PASS" : "FAIL");

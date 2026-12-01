@@ -2,7 +2,7 @@
 	global:
 		UnityPluginLoad;
 		UnityPluginUnload;
-		PhysicsBackend_GetIntegrationId;
+		PhysicsBackend_*;
 	local:
 		*;
 };

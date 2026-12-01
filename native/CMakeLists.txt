@@ -26,6 +26,16 @@ set(PHYSX_SDK 5 CACHE STRING "PhysX SDK to link: 5 = PhysX 5.x backend (shipped)
 set_property(CACHE PHYSX_SDK PROPERTY STRINGS 5 4)
 option(PHYSX5_LINK_PHYSX "Link the PhysX SDK (third_party/PhysX4 or PhysX5) into the backend" ON)
 option(BUILD_TESTS "Build the native test executables (tests/*.cpp)" OFF)
+set(BACKEND_SANITIZE "" CACHE STRING "Diagnostics only, never ship: sanitizers for the backend, the PhysX SDK and the tests (GCC/Clang), e.g. address,undefined")
+
+if (BACKEND_SANITIZE)
+	add_compile_options(-fsanitize=${BACKEND_SANITIZE} -fno-omit-frame-pointer)
+	add_link_options(-fsanitize=${BACKEND_SANITIZE})
+	if (BACKEND_SANITIZE MATCHES "undefined")
+		# The PhysX SDK is built without RTTI, so UBSan's vptr check reports every virtual call into it.
+		add_compile_options(-fno-sanitize=vptr)
+	endif()
+endif()
 
 if (PHYSX_SDK EQUAL 4)
 	set(BACKEND_TARGET PhysX4RefBackend)
@@ -64,6 +74,7 @@ if (PHYSX5_LINK_PHYSX)
 		src/physx/common/PxJoint.cpp
 		src/physx/common/PxMesh.cpp
 		src/physx/common/PxArticulation.cpp
+		src/physx/common/PxSideChannel.cpp
 		src/physx/v${PHYSX_SDK}/PxArticulationBackend.cpp
 		src/physx/v${PHYSX_SDK}/PxCookingBackend.cpp)
 	target_compile_definitions(${BACKEND_TARGET} PRIVATE PHYSX5_LINK_PHYSX=1)
@@ -169,13 +180,38 @@ if (BUILD_TESTS AND PHYSX5_LINK_PHYSX AND NOT WIN32)
 		FALL_TEST_BACKEND_PATH="$<TARGET_FILE:${BACKEND_TARGET}>"
 		FALL_TEST_SDK=${PHYSX_SDK})
 
+	add_executable(side_channel_test tests/side_channel_test.cpp)
+	target_include_directories(side_channel_test SYSTEM PRIVATE
+		${CMAKE_CURRENT_SOURCE_DIR}/third_party/unity
+		${CMAKE_CURRENT_SOURCE_DIR}/third_party/unity/PhysicsBackend)
+	target_compile_options(side_channel_test PRIVATE -Wall -Wextra)
+	target_link_libraries(side_channel_test PRIVATE dl)
+	add_dependencies(side_channel_test ${BACKEND_TARGET})
+	target_compile_definitions(side_channel_test PRIVATE
+		FALL_TEST_BACKEND_PATH="$<TARGET_FILE:${BACKEND_TARGET}>"
+		FALL_TEST_SDK=${PHYSX_SDK})
+
 	enable_testing()
+	add_test(NAME side_channel_test COMMAND side_channel_test)
 	add_test(NAME articulation_test COMMAND articulation_test)
 	add_test(NAME joint_test COMMAND joint_test)
 	add_test(NAME event_test COMMAND event_test)
 	add_test(NAME mesh_test COMMAND mesh_test)
 	add_test(NAME fall_test COMMAND fall_test)
 	add_test(NAME query_test COMMAND query_test)
+	# Same suites with every PhysX task on the simulating thread (PHYSX_BACKEND_THREADS=0).
+	add_test(NAME articulation_test_single_thread COMMAND articulation_test)
+	add_test(NAME fall_test_single_thread COMMAND fall_test)
+	set_tests_properties(articulation_test_single_thread fall_test_single_thread PROPERTIES ENVIRONMENT PHYSX_BACKEND_THREADS=0)
+	if (BACKEND_SANITIZE)
+		# A dlclose-d backend leaves the memory its statically linked libstdc++ took at load time unreachable, which
+		# LeakSanitizer reports; it would also leave leaks inside the backend without symbols. Keep it loaded.
+		foreach (test_target fall_test query_test mesh_test event_test joint_test articulation_test side_channel_test)
+			target_compile_definitions(${test_target} PRIVATE TESTS_KEEP_BACKEND_LOADED=1)
+		endforeach()
+		get_property(BACKEND_TESTS DIRECTORY PROPERTY TESTS)
+		set_property(TEST ${BACKEND_TESTS} APPEND PROPERTY ENVIRONMENT "UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1")
+	endif()
 endif()
 
 set(PHYSX5_DEFAULT_INSTALL_DIR
