@@ -247,10 +247,12 @@ namespace backend::pxw
 
 	namespace
 	{
-		// Ids 1..65535 (0 = no group). Released ids are reused oldest first and an id is never handed out twice while it is live.
+		// Ids 1..65535 (0 = no group), reference counted: an articulation holds its group, and one that shares another's
+		// group (PhysicsBackend_ShareCollisionGroup) holds that one too. Ids whose count drops to zero are reused oldest
+		// first; an id is never handed out again while anything holds it.
 		std::mutex g_groupMutex;
 		std::deque<uint16_t> g_freeGroups;
-		std::vector<bool> g_groupInUse(65536, false);
+		std::vector<uint32_t> g_groupRefs(65536, 0);
 		uint32_t g_nextFreshGroup = 1;
 	}
 
@@ -277,8 +279,21 @@ namespace backend::pxw
 			}
 			return 0;
 		}
-		g_groupInUse[group] = true;
+		g_groupRefs[group] = 1;
 		return group;
+	}
+
+	void RetainArticulationCollisionGroup(uint16_t group)
+	{
+		if (group == 0)
+		{
+			return;
+		}
+		std::lock_guard<std::mutex> lock(g_groupMutex);
+		if (g_groupRefs[group] != 0)
+		{
+			++g_groupRefs[group];
+		}
 	}
 
 	void ReleaseArticulationCollisionGroup(uint16_t group)
@@ -288,11 +303,10 @@ namespace backend::pxw
 			return;
 		}
 		std::lock_guard<std::mutex> lock(g_groupMutex);
-		if (!g_groupInUse[group])
+		if (g_groupRefs[group] == 0 || --g_groupRefs[group] != 0)
 		{
 			return;
 		}
-		g_groupInUse[group] = false;
 		g_freeGroups.push_back(group);
 	}
 

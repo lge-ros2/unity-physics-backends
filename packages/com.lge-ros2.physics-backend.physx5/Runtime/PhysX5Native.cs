@@ -46,6 +46,9 @@ namespace Lge.PhysicsBackend.PhysX5
 		[DllImport(Library)]
 		private static extern int PhysicsBackend_FindObject(ulong entityId);
 
+		[DllImport(Library)]
+		private static extern int PhysicsBackend_ShareCollisionGroup(ulong linkEntityId, ulong withLinkEntityId);
+
 		private static readonly object _lock = new object();
 		private static bool _resolved;
 		private static bool _available;
@@ -85,6 +88,23 @@ namespace Lge.PhysicsBackend.PhysX5
 				return ObjectKind.None;
 			}
 			return (ObjectKind)PhysicsBackend_FindObject(EntityIdOf(obj));
+		}
+
+		// Makes the articulation of `body` use the collision group of the articulation of `with`: none of their links
+		// collide with each other, the same as links within one articulation. For ArticulationBody islands split off
+		// one model; Physics.IgnoreCollision does not reach this backend per pair. Kept until the articulation is
+		// destroyed. Needs side channel version 2.
+		public static Result ShareCollisionGroup(ArticulationBody body, ArticulationBody with)
+		{
+			if (!IsAvailable || _version < 2)
+			{
+				return Result.Unavailable;
+			}
+			if (body == null || with == null)
+			{
+				return Result.InvalidArgument;
+			}
+			return (Result)PhysicsBackend_ShareCollisionGroup(EntityIdOf(body), EntityIdOf(with));
 		}
 
 		private static bool Resolve(out uint version)

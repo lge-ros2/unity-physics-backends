@@ -4,6 +4,7 @@
 
 - Side channel (version 1): C entry points `PhysicsBackend_*` that name backend objects by the Unity EntityId of their Collider, Rigidbody or ArticulationBody, for PhysX features the Unity physics API does not forward. `PhysicsBackend_FindObject` reports which backend object an id maps to.
 - `Lge.PhysicsBackend.PhysX5.PhysX5Native`: C# wrapper of the side channel, inactive (no native calls) unless PhysX 5 is the active backend.
+- Side channel version 2: `PhysicsBackend_ShareCollisionGroup` / `PhysX5Native.ShareCollisionGroup` puts an articulation into the collision group of another, so none of their links collide (`Physics.IgnoreCollision` pairs do not reach a custom backend). For ArticulationBody islands split off one model.
 
 ## [0.1.2]
 

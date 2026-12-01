@@ -100,6 +100,8 @@ namespace backend::pxw
 		uint32_t positionIterations = 6;
 		uint32_t velocityIterations = 1;
 		// Shapes of all links share this group and never collide with each other (see EncodeShapeFilter).
+		// The articulation's own group, or another articulation's after PhysicsBackend_ShareCollisionGroup (an island
+		// split off one model). Held (reference counted) while set; released on destroy.
 		uint16_t collisionGroup = 0;
 		artic::Cache* cache = nullptr; // lazily created, dropped on every structural change
 		// Root link velocities saved while the articulation leaves the scene (see SaveState), applied when it re-enters.

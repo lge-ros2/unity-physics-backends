@@ -1,5 +1,6 @@
 #include "physx/common/PxSideChannel.h"
 #include "physx/common/PxArticulation.h"
+#include "physx/common/PxFilter.h"
 
 #include "IUnityInterface.h"
 
@@ -149,3 +150,42 @@ extern "C" UNITY_INTERFACE_EXPORT int32_t PhysicsBackend_FindObject(uint64_t ent
 	return kSideChannelKindNone;
 }
 
+// Makes the articulation of linkEntityId use the collision group of the articulation of withLinkEntityId: no shape of
+// either collides with a shape of the other (the links of one articulation never collide, see EncodeShapeFilter).
+// For ArticulationBody islands split off one model, whose links Unity's Physics.IgnoreCollision cannot reach here.
+// Lasts until the articulation is destroyed; a rebuild keeps it, and the group id stays reserved while either holds it.
+extern "C" UNITY_INTERFACE_EXPORT int32_t PhysicsBackend_ShareCollisionGroup(uint64_t linkEntityId, uint64_t withLinkEntityId)
+{
+	Handle link = nullptr;
+	Handle with = nullptr;
+	if (!FindByEntityId(linkEntityId, Kind::Link, link) || !FindByEntityId(withLinkEntityId, Kind::Link, with))
+	{
+		return kSideChannelNotFound;
+	}
+	Lock lock(Target{ Kind::Link, link }, Target{ Kind::Link, with });
+	if (!lock)
+	{
+		return kSideChannelNotFound;
+	}
+	ArticulationObj* a = lock.get<LinkObj>(0)->art;
+	ArticulationObj* b = lock.get<LinkObj>(1)->art;
+	if (a == nullptr || b == nullptr)
+	{
+		return kSideChannelNotFound;
+	}
+	if (a == b || a->collisionGroup == b->collisionGroup)
+	{
+		return kSideChannelOk;
+	}
+	RetainArticulationCollisionGroup(b->collisionGroup);
+	ReleaseArticulationCollisionGroup(a->collisionGroup);
+	a->collisionGroup = b->collisionGroup;
+	for (LinkObj* l : a->links)
+	{
+		for (ShapeObj* shape : l->shapes)
+		{
+			UpdateShapeSimulationFilter(*shape);
+		}
+	}
+	return kSideChannelOk;
+}

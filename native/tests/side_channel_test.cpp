@@ -46,6 +46,7 @@ namespace
 
 	using GetVersionFn = uint32_t (*)();
 	using FindObjectFn = int32_t (*)(uint64_t);
+	using ShareCollisionGroupFn = int32_t (*)(uint64_t, uint64_t);
 
 	BackendEntryPoint g_entry = nullptr;
 	int g_errorLogs = 0;
@@ -199,6 +200,108 @@ namespace
 		Run(link, Context(world, link), Articulation::AttachShapeToLink, as);
 	}
 
+	// A free articulation of one 0.2 m box link at (x, 5, 0) that collides with everything.
+	Handle CreateFreeBoxArticulation(Handle world, float x, uint64_t linkId, Handle& link)
+	{
+		WorldData::CreateArticulation ca{};
+		ca.flags = Physics::ArticulationFlags::DriveLimitsAsForces | Physics::ArticulationFlags::Simulated;
+		Run(world, Context(world, nullptr), World::CreateArticulation, ca);
+		link = CreateLink(world, ca.outArticulation, nullptr, x, linkId);
+		ShapeData::CreateShape cs{};
+		cs.geom.type = Physics::GeometryType::Box;
+		cs.geom.boxGeometry.halfExtents = Physics::Vec3(0.1f, 0.1f, 0.1f);
+		cs.materialPtr = g_defaultMaterial;
+		cs.flags = Physics::ShapeFlags::SceneQuery;
+		Run(nullptr, Context(world, nullptr), Shape::CreateShape, cs);
+		ShapeData::SetFilterData sf{};
+		sf.data.belongsTo = 1;
+		sf.data.collidesWith = 1;
+		Run(cs.value, Context(world, nullptr), Shape::SetFilterData, sf);
+		AttachToLink(world, link, cs.value);
+		ArticulationLinkData::SetMass sm{};
+		sm.value = 1.0f;
+		Run(link, Context(world, link), Articulation::SetLinkMass, sm);
+		ArticulationLinkData::RecomputeMassProperties rp;
+		Run(link, Context(world, link), Articulation::RecomputeLinkMassProperties, rp);
+		Handle list[1] = { ca.outArticulation };
+		WorldData::AddActorsToScene aa{};
+		aa.actors = list;
+		aa.bufferSize = 1;
+		Run(world, Context(world, nullptr), World::AddActorsToScene, aa);
+		return ca.outArticulation;
+	}
+
+	float LinkX(Handle world, Handle link)
+	{
+		ArticulationLinkData::GetPose gp{};
+		Run(link, Context(world, link), Articulation::GetLinkPose, gp);
+		return gp.value.pos.x;
+	}
+
+	void SetImmovable(Handle world, Handle art, bool on)
+	{
+		ArticulationData::SetFlags sf{};
+		sf.value = Physics::ArticulationFlags::ImmovableRoot;
+		sf.enabled = on;
+		Run(art, Context(world, art), Articulation::SetFlags, sf);
+	}
+
+	void Simulate(Handle world, int steps)
+	{
+		for (int i = 0; i < steps; ++i)
+		{
+			WorldData::Simulate sim;
+			sim.deltaTime = 0.01f;
+			Run(world, Context(world, nullptr), World::Simulate, sim);
+		}
+	}
+
+	enum class GroupCase
+	{
+		Separate,          // two overlapping articulations, nothing shared
+		Shared,            // b shares the group of a
+		SharedThenRebuilt, // ... then both are rebuilt (ImmovableRoot toggled) and keep it
+		ParentDestroyed,   // ... then a is destroyed and c is created where a was: c collides with b
+	};
+
+	// Two overlapping box articulations a (x = 0) and b (x = 0.1); how far apart b and its partner are after 0.5 s.
+	float SeparationAfterOverlap(ShareCollisionGroupFn share, GroupCase which)
+	{
+		Handle world = CreateWorld();
+		WorldData::SetGravity sg{};
+		sg.value = Physics::Vec3(0.0f, 0.0f, 0.0f);
+		Run(world, Context(world, nullptr), World::SetGravity, sg);
+		Handle la = nullptr;
+		Handle lb = nullptr;
+		Handle a = CreateFreeBoxArticulation(world, 0.0f, 4001, la);
+		Handle b = CreateFreeBoxArticulation(world, 0.1f, 4002, lb);
+		if (which != GroupCase::Separate)
+		{
+			Check(share(4002, 4001) == 0, "ShareCollisionGroup finds both links");
+		}
+		if (which == GroupCase::SharedThenRebuilt)
+		{
+			for (Handle art : { a, b })
+			{
+				SetImmovable(world, art, true);
+				Simulate(world, 1);
+				SetImmovable(world, art, false);
+			}
+		}
+		Handle partner = la;
+		if (which == GroupCase::ParentDestroyed)
+		{
+			WorldData::DestoryArticulation da{};
+			da.value = a;
+			Run(world, Context(world, nullptr), World::DestroyArticulation, da);
+			CreateFreeBoxArticulation(world, 0.0f, 4003, partner);
+		}
+		Simulate(world, 50);
+		const float separation = LinkX(world, lb) - LinkX(world, partner);
+		DestroyWorld(world);
+		return separation;
+	}
+
 	void DestroyLink(Handle world, Handle art, Handle link)
 	{
 		ArticulationData::DestroyLink dl{};
@@ -220,7 +323,8 @@ int main(int argc, char** argv)
 	auto unload = reinterpret_cast<void (*)()>(dlsym(lib, "UnityPluginUnload"));
 	auto getVersion = reinterpret_cast<GetVersionFn>(dlsym(lib, "PhysicsBackend_GetSideChannelVersion"));
 	auto findObject = reinterpret_cast<FindObjectFn>(dlsym(lib, "PhysicsBackend_FindObject"));
-	if (load == nullptr || unload == nullptr || getVersion == nullptr || findObject == nullptr)
+	auto shareCollisionGroup = reinterpret_cast<ShareCollisionGroupFn>(dlsym(lib, "PhysicsBackend_ShareCollisionGroup"));
+	if (load == nullptr || unload == nullptr || getVersion == nullptr || findObject == nullptr || shareCollisionGroup == nullptr)
 	{
 		std::printf("missing plugin exports\n");
 		return 2;
@@ -283,6 +387,31 @@ int main(int argc, char** argv)
 		Check(findObject(2002) == kKindShape, "a shape of a destroyed world is found until it is destroyed");
 		DestroyShape(nullptr, rootShape);
 		Check(findObject(2002) == kKindNone, "destroyed loose shape is not found");
+	}
+
+	// ---- (b) articulations sharing a collision group do not collide ----
+	std::printf("[b] shared collision group\n");
+	{
+		Check(getVersion() >= 2, "side channel version has ShareCollisionGroup");
+		const float apart = SeparationAfterOverlap(shareCollisionGroup, GroupCase::Separate);
+		const float together = SeparationAfterOverlap(shareCollisionGroup, GroupCase::Shared);
+		const float rebuilt = SeparationAfterOverlap(shareCollisionGroup, GroupCase::SharedThenRebuilt);
+		const float orphan = SeparationAfterOverlap(shareCollisionGroup, GroupCase::ParentDestroyed);
+		std::printf("  separation after 0.5 s: %.4f m on their own, %.4f m sharing a group, %.4f m after rebuilds, "
+			"%.4f m against a new articulation once the group's owner is gone\n", apart, together, rebuilt, orphan);
+		Check(apart > 0.19f, "overlapping articulations push each other apart");
+		Check(std::fabs(together - 0.1f) < 1e-4f, "articulations sharing a group pass through each other");
+		Check(std::fabs(rebuilt - 0.1f) < 1e-3f, "a shared group survives rebuilding either articulation");
+		Check(orphan > 0.19f, "a new articulation does not get the group still held by the sharing one");
+		Check(shareCollisionGroup(9999, 4001) == -1 && shareCollisionGroup(4001, 0) == -1, "unknown links are reported");
+		{
+			Handle world = CreateWorld();
+			Handle art = CreateArticulation(world);
+			Handle root = CreateLink(world, art, nullptr, 0.0f, 4101);
+			CreateLink(world, art, root, 1.0f, 4102);
+			Check(shareCollisionGroup(4102, 4101) == 0, "sharing within one articulation is a no-op");
+			DestroyWorld(world);
+		}
 	}
 
 	SdkData::ShutdownSdk shutdown;
