@@ -56,7 +56,7 @@ At runtime `Lge.PhysicsBackend.PhysX5.PhysicsBackendInfo.IsActive` tells whether
 
 ## Limitations
 
-- Unity does not forward `Physics.IgnoreCollision` pairs to custom backends (the ignore ids are always 0). As a replacement, links of one articulation never collide with each other; `IgnoreCollision` between other colliders has no effect. The layer collision matrix works.
+- Unity does not forward `Physics.IgnoreCollision` pairs to custom backends (the ignore ids are always 0). As a replacement, links of one articulation never collide with each other, and `PhysX5Native.ShareCollisionGroup` extends that to another articulation (see [Side channel](#side-channel)); `IgnoreCollision` between other colliders has no effect. The layer collision matrix works.
 - Wheel-type joints (1-DOF `SphericalJoint`) report continuous positions that accumulate past ±π instead of wrapping; drive targets use the same continuous scale.
 - PhysX 5 has patch friction only and no adaptive force: other `frictionType` values and `enableAdaptiveForce` are ignored. Improved patch friction has no switch in 5.x.
 - The simulation thread pool is capped at 8 workers.
@@ -100,13 +100,36 @@ cmake --build native/build-ref        # -> libPhysX4RefBackend.so
 
 Copy it to a Unity project's `Assets/Plugins/` (Editor Linux x86_64, preload) and select `PhysX 4 Ref` under Project Settings > Physics > GameObject SDK. Trace with `PHYSX4REF_BACKEND_TRACE=1`.
 
+Known issues of the reference build: in the Unity editor it can corrupt the heap (`free(): invalid next size` when an articulation is removed from the scene), which the native tests, also under the sanitizers, do not reproduce; and a reset that teleports an articulation while it stays in contact does not give history independent results. Do not take its results for granted.
+
+### Native tests
+
+```bash
+cmake -S native -B native/build-test -DBUILD_TESTS=ON
+cmake --build native/build-test
+ctest --test-dir native/build-test --output-on-failure
+```
+
+The tests load the backend with `dlopen` and drive it through the Unity command entry point (Linux only). Some suites run a second time with `PHYSX_BACKEND_THREADS=0`. Add `-DPHYSX_SDK=4` for the reference backend, and `-DBACKEND_SANITIZE=address,undefined` for a sanitizer build of the backend, the PhysX SDK and the tests (diagnostics only, never install it).
+
 ## Trace and diagnostics
 
 Start the editor (or player) with `PHYSX5_BACKEND_TRACE=1` to log every backend command with its name, target handles and, for known `Set*`/`Create*` commands, its input values. The name tables are generated from the vendored Unity headers by `native/scripts/gen-command-names.py`.
 
 Set `BACKEND_DIAG=1`, or create an empty file named `BACKEND_DIAG` in the working directory (the project root for the editor), to log articulation diagnostics: overlapping link pairs the filter lets collide and joint position series. It is verbose; remove it afterwards.
 
+`PHYSX_BACKEND_THREADS=<n>` overrides the number of PhysX dispatcher threads (Unity's job worker count, capped at 8, otherwise); `0` runs every PhysX task on the simulating thread, to rule out threading when results differ between runs.
+
 [docs/physics-settings-mapping.md](docs/physics-settings-mapping.md) lists how each Physics setting reaches PhysX.
+
+## Side channel
+
+PhysX features the Unity physics API does not forward are reached through C entry points (`PhysicsBackend_*`, version from `PhysicsBackend_GetSideChannelVersion`) that name a backend object by the Unity EntityId of its Collider, Rigidbody or ArticulationBody. Use them from C# through `Lge.PhysicsBackend.PhysX5.PhysX5Native`, which does nothing (returns `Unavailable`) unless PhysX 5 is the active backend. Call from the main thread between simulation steps.
+
+| Version | Entry point | `PhysX5Native` |
+|---|---|---|
+| 1 | `PhysicsBackend_FindObject(id)`: shape, link, body or none | `FindObject(obj)` |
+| 2 | `PhysicsBackend_ShareCollisionGroup(link, withLink)`: the articulation of `link` joins the collision group of the one of `withLink`, so none of their links collide (kept across rebuilds, until destroyed) | `ShareCollisionGroup(body, with)` |
 
 ## License
 
