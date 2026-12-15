@@ -1,4 +1,5 @@
 #include "physx/common/PxWorld.h"
+#include "physx/common/PxArticulation.h"
 
 #include "core/Dispatch.h"
 #include "physx/common/PhysXSdk.h"
@@ -13,6 +14,13 @@
 #include "PhysicsWorldCommandData.h"
 
 #include <algorithm>
+#include <charconv>
+#include <cmath>
+#if defined(__linux__)
+#include <sched.h>
+#elif defined(_WIN32)
+#include <windows.h>
+#endif
 #include <cstdlib>
 #include <cstring>
 #include <thread>
@@ -24,18 +32,41 @@ namespace backend::pxw
 
 	namespace
 	{
-		uint32_t DispatcherThreadCount(uint32_t requested)
+		uint32_t AvailableWorkers()
 		{
-			const uint32_t hw = std::max(1u, std::thread::hardware_concurrency());
-			const uint32_t cap = std::min(hw, 8u);
-			// Diagnostics: PHYSX_BACKEND_THREADS=0 runs every PhysX task on the simulating thread.
-			if (const char* env = std::getenv("PHYSX_BACKEND_THREADS"))
+#if defined(__linux__)
+			cpu_set_t allowed;
+			if (sched_getaffinity(0, sizeof(allowed), &allowed) == 0)
+				return CPU_COUNT(&allowed);
+#elif defined(_WIN32)
+			DWORD_PTR processMask, systemMask;
+			if (GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask) && processMask)
 			{
-				const uint32_t count = std::min(static_cast<uint32_t>(std::strtoul(env, nullptr, 10)), cap);
-				BACKEND_WARNF("PHYSX_BACKEND_THREADS: %u dispatcher thread(s) (Unity asked for %u)", count, requested);
+				uint32_t count = 0;
+				for (; processMask; processMask &= processMask - 1)
+					++count;
 				return count;
 			}
-			return std::min(std::max(requested, 1u), cap);
+#endif
+			return std::max(1u, std::thread::hardware_concurrency());
+		}
+
+		uint32_t DispatcherThreadCount(uint32_t requested)
+		{
+			const uint32_t cap = AvailableWorkers();
+			if (const char* env = std::getenv("PHYSX_BACKEND_THREADS"))
+			{
+				uint32_t count = 0;
+				const char* end = env + std::strlen(env);
+				const auto parsed = std::from_chars(env, end, count);
+				if (parsed.ec == std::errc{} && parsed.ptr == end)
+				{
+					BACKEND_WARNF("PHYSX_BACKEND_THREADS: %u dispatcher thread(s) (Unity asked for %u)", std::min(count, cap), requested);
+					return std::min(count, cap);
+				}
+				BACKEND_WARNF("Invalid PHYSX_BACKEND_THREADS '%s'; using Unity request %u", env, requested);
+			}
+			return std::min(requested, cap);
 		}
 
 		// Solver residuals (PhysicsBackend_Get*SolverResidual) are reported unless PHYSX_BACKEND_SOLVER_RESIDUAL=0.
@@ -212,6 +243,66 @@ namespace backend::pxw
 			}
 		}
 
+#if BACKEND_PHYSX_SDK == 5
+		void RetainInputs(WorldObj& world, bool retain)
+		{
+			// Hold continuous forces and torques, not impulses, until the final inner step.
+			for (auto* body : world.bodies)
+			{
+				if (body->dynamic && body->inScene && !(body->dynamic->getRigidBodyFlags() & physx::PxRigidBodyFlag::eKINEMATIC))
+					body->dynamic->setRigidBodyFlag(physx::PxRigidBodyFlag::eRETAIN_ACCELERATIONS, retain);
+			}
+			for (auto* art : world.articulations)
+			{
+				if (art->inPxScene)
+					for (auto* link : art->links)
+						link->link->setRigidBodyFlag(physx::PxRigidBodyFlag::eRETAIN_ACCELERATIONS, retain);
+			}
+		}
+
+		void SimulateSubsteps(WorldObj& world, float dt)
+		{
+			const float ratio = dt / world.maxStepSize;
+			constexpr unsigned limit = 64;
+			const unsigned count = static_cast<unsigned>(std::ceil(std::min(ratio, float(limit))));
+			if (ratio > limit && !world.substepLimitReported)
+			{
+				BACKEND_WARNF("Requested substeps exceed limit %u; clamping", limit);
+				world.substepLimitReported = true;
+			}
+
+			struct Motion
+			{
+				physx::PxRigidDynamic* actor;
+				physx::PxTransform start, end;
+			};
+			std::vector<Motion> motions;
+			for (auto* body : world.bodies)
+			{
+				auto* actor = body->dynamic;
+				physx::PxTransform target;
+				if (actor && body->inScene && (actor->getRigidBodyFlags() & physx::PxRigidBodyFlag::eKINEMATIC)
+					&& actor->getKinematicTarget(target))
+					motions.push_back({ actor, actor->getGlobalPose(), target });
+			}
+			RetainInputs(world, true);
+			for (unsigned i = 1; i <= count; ++i)
+			{
+				if (i == count)
+					RetainInputs(world, false);
+				const float t = float(i) / count;
+				for (const auto& m : motions)
+				{
+					m.actor->setKinematicTarget(i == count ? m.end : physx::PxTransform(
+						m.start.p + (m.end.p - m.start.p) * t, physx::PxSlerp(t, m.start.q, m.end.q)));
+				}
+				world.scene->simulate(dt / count);
+				world.scene->fetchResults(true);
+				UpdateJointUnwrap(world);
+			}
+		}
+#endif
+
 		void Simulate(Handle sdkObject, const Context& ctx, Command& c)
 		{
 			auto& cmd = static_cast<wd::Simulate&>(c);
@@ -235,11 +326,19 @@ namespace backend::pxw
 			}
 
 			// jobGroupdId and expectedMaxDeltaTime are not needed: the step runs synchronously on the caller.
-			scene->simulate(cmd.deltaTime);
-			scene->fetchResults(true);
-			FinishStepEvents(*lock.get<WorldObj>());
-			UpdateJointUnwrap(*lock.get<WorldObj>());
-			DiagStep(*lock.get<WorldObj>());
+			auto& world = *lock.get<WorldObj>();
+#if BACKEND_PHYSX_SDK == 5
+			if (world.maxStepSize > 0 && cmd.deltaTime > world.maxStepSize)
+				SimulateSubsteps(world, cmd.deltaTime);
+			else
+#endif
+			{
+				scene->simulate(cmd.deltaTime);
+				scene->fetchResults(true);
+				UpdateJointUnwrap(world);
+			}
+			FinishStepEvents(world);
+			DiagStep(world);
 			cmd.ranSimulation = true;
 		}
 

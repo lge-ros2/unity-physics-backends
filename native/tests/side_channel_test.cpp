@@ -469,6 +469,34 @@ int main(int argc, char** argv)
 		}
 	}
 
+#if FALL_TEST_SDK == 5
+	{
+		using SetStep = int32_t (*)(uint64_t, float);
+		auto setStep = reinterpret_cast<SetStep>(dlsym(lib, "PhysicsBackend_SetSceneMaxStepSize"));
+		if (!Check(getVersion() >= 4 && setStep != nullptr, "scene substep API"))
+			return 2;
+		Handle world = CreateWorld();
+		Handle link = nullptr;
+		CreateFreeBoxArticulation(world, 0.0f, 5201, link);
+		ArticulationLinkData::SetDamping damping{};
+		damping.linear = damping.angular = 0.0f;
+		Run(link, Context(world, link), Articulation::SetLinkDamping, damping);
+		Check(setStep(5201, -1.0f) == -3 && setStep(5201, NAN) == -3, "reject invalid intervals");
+		Check(setStep(5201, 0.005f) == 0, "enable two inner steps");
+		ArticulationLinkData::AddForce force{};
+		force.mode = Physics::ForceMode::Acceleration;
+		force.value = Physics::Vec3(100, 0, 0);
+		force.awake = true;
+		Run(link, Context(world, link), Articulation::AddForceToLink, force);
+		Simulate(world, 1);
+		Check(std::abs(LinkX(world, link) - 0.0075f) < 1e-5f, "link acceleration held over both inner steps");
+		Check(setStep(5201, 0) == 0, "disable substeps");
+		Simulate(world, 1);
+		Check(std::abs(LinkX(world, link) - 0.0175f) < 1e-5f, "link acceleration cleared after outer step");
+		DestroyWorld(world);
+	}
+#endif
+
 	// ---- (c) solver residuals ----
 	std::printf("[c] solver residual\n");
 	{

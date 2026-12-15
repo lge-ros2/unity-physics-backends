@@ -5,6 +5,7 @@
 
 #include "IUnityInterface.h"
 
+#include <cmath>
 #include <cstring>
 #include <mutex>
 #include <unordered_map>
@@ -224,6 +225,23 @@ namespace
 		}
 		return kSideChannelNotFound;
 	}
+}
+
+extern "C" UNITY_INTERFACE_EXPORT int32_t PhysicsBackend_SetSceneMaxStepSize(uint64_t entityId, float seconds)
+{
+#if BACKEND_PHYSX_SDK == 5
+	if (!std::isfinite(seconds) || seconds < 0.0f)
+		return kSideChannelInvalidArgument;
+	return WithWorldOf(entityId, [&](WorldObj* world) {
+		if (!world)
+			return kSideChannelNotFound;
+		world->maxStepSize = seconds;
+		world->substepLimitReported = false;
+		return kSideChannelOk;
+	});
+#else
+	return kSideChannelUnsupported;
+#endif
 }
 
 // Residuals of the last simulation step: out[0..3] = position iteration rms, max, velocity iteration rms, max (the

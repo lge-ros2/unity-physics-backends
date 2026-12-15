@@ -61,6 +61,8 @@ namespace backend::pxw
 		std::shared_ptr<WorldState> state;
 		void* userData = nullptr;
 		uint32_t scratchChunkCount = 0;
+		float maxStepSize = 0.0f;
+		bool substepLimitReported = false;
 		WorldEvents* events = nullptr; // PxEvents.cpp
 		std::vector<BodyObj*> bodies;
 		std::vector<ArticulationObj*> articulations;

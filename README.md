@@ -59,7 +59,7 @@ At runtime `Lge.PhysicsBackend.PhysX5.PhysicsBackendInfo.IsActive` tells whether
 - Unity does not forward `Physics.IgnoreCollision` pairs to custom backends (the ignore ids are always 0). As a replacement, links of one articulation never collide with each other, and `PhysX5Native.ShareCollisionGroup` extends that to another articulation (see [Side channel](#side-channel)); `IgnoreCollision` between other colliders has no effect. The layer collision matrix works.
 - Wheel-type joints (1-DOF `SphericalJoint`) report continuous positions that accumulate past ±π instead of wrapping; drive targets use the same continuous scale.
 - PhysX 5 has patch friction only and no adaptive force: other `frictionType` values and `enableAdaptiveForce` are ignored. Improved patch friction has no switch in 5.x.
-- The simulation thread pool is capped at 8 workers.
+- The PhysX dispatcher uses Unity's requested worker count, bounded by available logical CPUs (Linux thread or Windows process affinity, otherwise hardware concurrency).
 - Not implemented yet: accumulated force/torque getters, contact modification callbacks, mesh cooking parameters.
 - The Windows library is built and released by CI but has not been run in a Windows editor yet.
 
@@ -118,7 +118,7 @@ Start the editor (or player) with `PHYSX5_BACKEND_TRACE=1` to log every backend 
 
 Set `BACKEND_DIAG=1`, or create an empty file named `BACKEND_DIAG` in the working directory (the project root for the editor), to log articulation diagnostics: overlapping link pairs the filter lets collide and joint position series. It is verbose; remove it afterwards.
 
-`PHYSX_BACKEND_THREADS=<n>` overrides the number of PhysX dispatcher threads (Unity's job worker count, capped at 8, otherwise); `0` runs every PhysX task on the simulating thread, to rule out threading when results differ between runs.
+`PHYSX_BACKEND_THREADS=<n>` overrides Unity's request, subject to the same CPU limit. `0` runs every PhysX task on the simulating thread. Invalid unsigned decimal values log a warning and fall back to Unity's request.
 
 `PHYSX_BACKEND_SOLVER_RESIDUAL=0` creates scenes without solver residual reporting (on by default; PhysX can only set it when a scene is created), which turns off the residual entry points of the side channel.
 
@@ -133,6 +133,7 @@ PhysX features the Unity physics API does not forward are reached through C entr
 | 1 | `PhysicsBackend_FindObject(id)`: shape, link, body or none | `FindObject(obj)` |
 | 2 | `PhysicsBackend_ShareCollisionGroup(link, withLink)`: the articulation of `link` joins the collision group of the one of `withLink`, so none of their links collide (kept across rebuilds, until destroyed) | `ShareCollisionGroup(body, with)` |
 | 3 | `PhysicsBackend_GetSceneSolverResidual(id, out)` and `PhysicsBackend_GetArticulationSolverResidual(link, out)`: solver residual of the last step (position and velocity iteration, rms and max) for the whole scene of the object, or for the joints inside one articulation (contacts left out). `Unsupported` on PhysX 4.1 or with `PHYSX_BACKEND_SOLVER_RESIDUAL=0` | `GetSceneSolverResidual(obj, out r)`, `GetArticulationSolverResidual(body, out r)` |
+| 4 | `PhysicsBackend_SetSceneMaxStepSize(id, seconds)` sets the object's scene to `ceil(dt / seconds)` equal steps (1–64, warning if capped). Zero disables subdivision. PhysX 5 only. Forces persist over the inner steps, kinematic targets interpolate, events accumulate until Unity fetches them, and residuals describe the last inner step. | `SetSceneMaxStepSize(obj, seconds)` |
 
 ## License
 

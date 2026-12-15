@@ -58,6 +58,17 @@ namespace Lge.PhysicsBackend.PhysX5
 		private static extern uint PhysicsBackend_GetSideChannelVersion();
 
 		[DllImport(Library)]
+		private static extern int PhysicsBackend_SetSceneMaxStepSize(ulong entityId, float seconds);
+
+		// The object identifies the scene. Zero restores one simulation per Unity tick.
+		public static Result SetSceneMaxStepSize(UnityEngine.Object obj, float seconds)
+		{
+			if (Version < 4)
+				return Result.Unavailable;
+			return (Result)PhysicsBackend_SetSceneMaxStepSize(EntityIdOf(obj), seconds);
+		}
+
+		[DllImport(Library)]
 		private static extern int PhysicsBackend_FindObject(ulong entityId);
 
 		[DllImport(Library)]
