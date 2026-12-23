@@ -4,7 +4,9 @@
 #include "physx/common/PxArticulation.h"
 #include "physx/common/PxFilter.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -19,20 +21,92 @@ namespace backend::pxw
 {
 	namespace
 	{
-		struct ArtState
+		void LogSummary(const ArticulationObj& a, int index, float dt)
 		{
-			size_t linkCount = 0;
-			int stableSteps = 0;
-			size_t dumpedCount = 0;
-		};
+			struct Group
+			{
+				size_t parent;
+				unsigned depth;
+				unsigned children = 0;
+				double mass = 0;
+			};
+			std::vector<Group> groups;
+			std::unordered_map<const LinkObj*, size_t> membership;
+			unsigned dofs = 0, limited = 0, multi = 0, depth = 0, forks = 0;
+			float minInertia = INFINITY, maxInertia = 0;
+			float stiffness[2] = {}, damping[2] = {};
+			// Links are created parent first. Collapse rigid edges before comparing adjacent masses.
+			for (const LinkObj* link : a.links)
+			{
+				if (!link->link || (link->parent && !membership.count(link->parent)))
+				{
+					BACKEND_WARNF("[art-summary] #%d incomplete link hierarchy; skipping summary", index);
+					return;
+				}
+				unsigned axes = 0;
+				for (int axis = 0; link->parent && axis < artic::kAxisCount; ++axis)
+				{
+					const auto motion = DiagnosticMotion(*link, axis);
+					if (motion == artic::Motion::Locked)
+						continue;
+					++axes;
+					limited += motion == artic::Motion::Limited;
+					const auto& motor = link->axes[axis].motor;
+					const int kind = axis < 3 ? 0 : 1;
+					stiffness[kind] = std::max(stiffness[kind], motor.stiffness);
+					damping[kind] = std::max(damping[kind], motor.damping);
+				}
+				dofs += axes;
+				multi += axes > 1;
+				size_t group = 0;
+				if (!link->parent)
+					groups.push_back({0, 0});
+				else
+				{
+					group = membership.at(link->parent);
+					if (axes)
+					{
+						if (++groups[group].children == 2)
+							++forks;
+						groups.push_back({group, groups[group].depth + 1});
+						group = groups.size() - 1;
+						depth = std::max(depth, groups[group].depth);
+					}
+				}
+				membership.emplace(link, group);
+				groups[group].mass += link->link->getMass();
+				const auto inertia = link->link->getMassSpaceInertiaTensor();
+				minInertia = std::min(minInertia, inertia.minElement());
+				maxInertia = std::max(maxInertia, inertia.maxElement());
+			}
+			double ratio = 1;
+			for (const Group& group : groups)
+			{
+				const double parent = groups[group.parent].mass;
+				if (group.mass > 0 && parent > 0)
+					ratio = std::max(ratio, std::max(parent / group.mass, group.mass / parent));
+			}
+			const bool fixed = (a.flags & Physics::ArticulationFlags::ImmovableRoot) != Physics::ArticulationFlags::None;
+			BACKEND_LOGF("[art-summary] #%d links=%zu dof=%u depth=%u forks=%u multi=%u limited=%u fixedBase=%d "
+				"maxMassRatio=%g principalInertia=[%g,%g] angularMaxK/D=%g/%g linearMaxK/D=%g/%g "
+				"stepSeconds=%g iterations=%u/%u", index, a.links.size(), dofs, depth, forks, multi, limited,
+				fixed, ratio, minInertia, maxInertia, stiffness[0], damping[0], stiffness[1], damping[1],
+				dt, a.positionIterations, a.velocityIterations);
+		}
 
 		// Env BACKEND_DIAG, or a file named BACKEND_DIAG in the working directory (the project folder when launched
 		// from Unity Hub); the file is re-checked while running, so it can be created without restarting.
-		bool Enabled()
+		enum class Mode { Off, Summary, Full };
+
+		Mode DiagnosticMode()
 		{
-			static const bool env = std::getenv("BACKEND_DIAG") != nullptr;
+			const char* env = std::getenv("BACKEND_DIAG");
+			if (env)
+				return std::strcmp(env, "summary") == 0 ? Mode::Summary : Mode::Full;
 			std::error_code ec;
-			return env || std::filesystem::exists("BACKEND_DIAG", ec);
+			if (std::filesystem::exists("BACKEND_DIAG", ec))
+				return Mode::Full;
+			return std::filesystem::exists("BACKEND_DIAG_SUMMARY", ec) ? Mode::Summary : Mode::Off;
 		}
 
 		const char* MotionName(artic::Motion m)
@@ -243,47 +317,56 @@ namespace backend::pxw
 		}
 	}
 
-	void DiagStep(WorldObj& world)
+	void DiagStep(WorldObj& world, float stepSeconds)
 	{
-		static unsigned long long step = 0;
-		static bool enabled = false;
+		static thread_local unsigned long long step = 0;
+		static thread_local Mode mode = Mode::Off;
 		if (step % 100 == 0)
 		{
-			enabled = Enabled();
+			mode = DiagnosticMode();
 		}
 		++step;
-		if (!enabled)
+		if (mode == Mode::Off)
 		{
 			return;
 		}
 
-		static std::unordered_map<const ArticulationObj*, ArtState> states;
-		static int anomalyLines = 0;
-		static int seriesLines = 0;
+		static thread_local int anomalyLines = 0;
+		static thread_local int seriesLines = 0;
 
 		int artIndex = 0;
-		for (const ArticulationObj* a : world.articulations)
+		for (ArticulationObj* a : world.articulations)
 		{
-			ArtState& s = states[a];
-			if (s.linkCount != a->links.size())
+			if (!a->inPxScene || a->links.empty())
 			{
-				s.linkCount = a->links.size();
-				s.stableSteps = 0;
+				++artIndex;
+				continue;
 			}
-			else if (s.stableSteps < 1000000)
+			if (a->diagLinkCount != a->links.size())
 			{
-				++s.stableSteps;
+				a->diagLinkCount = a->links.size();
+				a->diagStableSteps = 0;
 			}
-			if (s.stableSteps == 30 && s.dumpedCount != s.linkCount)
+			else if (a->diagStableSteps < 61)
+				++a->diagStableSteps;
+			if (a->diagStableSteps == 30)
 			{
-				s.dumpedCount = s.linkCount;
-				Dump(*a, artIndex);
-				DumpSelfOverlaps(*a, artIndex);
+				LogSummary(*a, artIndex, stepSeconds);
+				if (mode == Mode::Full)
+				{
+					Dump(*a, artIndex);
+					DumpSelfOverlaps(*a, artIndex);
+				}
 			}
-			if (s.stableSteps >= 1 && s.stableSteps <= 60 && seriesLines < 400 && HasShapes(*a))
+			if (mode == Mode::Summary)
+			{
+				++artIndex;
+				continue;
+			}
+			if (a->diagStableSteps >= 1 && a->diagStableSteps <= 60 && seriesLines < 400 && HasShapes(*a))
 			{
 				++seriesLines;
-				LogJointAngles(*a, artIndex, s.stableSteps);
+				LogJointAngles(*a, artIndex, a->diagStableSteps);
 			}
 
 			float worstSpeed = 0.0f;

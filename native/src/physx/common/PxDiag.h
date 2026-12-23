@@ -4,6 +4,6 @@
 
 namespace backend::pxw
 {
-	// Called after every simulation step; does nothing unless env BACKEND_DIAG is set.
-	void DiagStep(WorldObj& world);
+	// Called once per outer step with the actual inner interval. Diagnostics are opt-in.
+	void DiagStep(WorldObj& world, float stepSeconds);
 }

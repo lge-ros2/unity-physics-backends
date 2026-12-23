@@ -260,7 +260,7 @@ namespace backend::pxw
 			}
 		}
 
-		void SimulateSubsteps(WorldObj& world, float dt)
+		float SimulateSubsteps(WorldObj& world, float dt)
 		{
 			const float ratio = dt / world.maxStepSize;
 			constexpr unsigned limit = 64;
@@ -300,6 +300,7 @@ namespace backend::pxw
 				world.scene->fetchResults(true);
 				UpdateJointUnwrap(world);
 			}
+			return dt / count;
 		}
 #endif
 
@@ -327,9 +328,10 @@ namespace backend::pxw
 
 			// jobGroupdId and expectedMaxDeltaTime are not needed: the step runs synchronously on the caller.
 			auto& world = *lock.get<WorldObj>();
+			float step = cmd.deltaTime;
 #if BACKEND_PHYSX_SDK == 5
 			if (world.maxStepSize > 0 && cmd.deltaTime > world.maxStepSize)
-				SimulateSubsteps(world, cmd.deltaTime);
+				step = SimulateSubsteps(world, cmd.deltaTime);
 			else
 #endif
 			{
@@ -338,7 +340,7 @@ namespace backend::pxw
 				UpdateJointUnwrap(world);
 			}
 			FinishStepEvents(world);
-			DiagStep(world);
+			DiagStep(world, step);
 			cmd.ranSimulation = true;
 		}
 

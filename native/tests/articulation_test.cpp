@@ -58,6 +58,7 @@ namespace
 {
 	BackendEntryPoint g_entry = nullptr;
 	int g_errorLogs = 0;
+	std::vector<std::string> g_summaries;
 	int g_failures = 0;
 	int g_checks = 0;
 	const float kPi = 3.14159265358979f;
@@ -65,6 +66,8 @@ namespace
 
 	void LogFn(UnityLogType type, const char* message, const char*, int)
 	{
+		if (std::strstr(message, "[art-summary]"))
+			g_summaries.emplace_back(message);
 		if (type == kUnityLogTypeError)
 		{
 			++g_errorLogs;
@@ -873,6 +876,7 @@ int main(int argc, char** argv)
 		};
 		Chain fixedChain = build(0.0f, 3.0f, true, 1);
 		Chain freeChain = build(10.0f, 3.0f, false, 2);
+		g_summaries.clear();
 
 		WorldData::GetBasicStats bs{};
 		Run(world, Context(world, nullptr), World::GetBasicStats, bs);
@@ -913,6 +917,21 @@ int main(int argc, char** argv)
 
 		Step(world, 3.0f);
 		const Handle freeLinks[4] = { freeChain.root, freeChain.a, freeChain.b, freeChain.c };
+		const char* diag = std::getenv("BACKEND_DIAG");
+		if (diag && std::strcmp(diag, "summary") == 0)
+		{
+			Check(g_summaries.size() == 2, "one summary per stable chain");
+			int fixed = 0;
+			for (const auto& line : g_summaries)
+			{
+				fixed += line.find("fixedBase=1") != std::string::npos;
+				Check(line.find("links=4 dof=2 depth=2 forks=0") != std::string::npos &&
+					line.find("maxMassRatio=2 ") != std::string::npos, "collapse the fixed tip for depth and mass");
+				Check(line.find("angularMaxK/D=2000/200 linearMaxK/D=2000/200") != std::string::npos,
+					"report the hinge and prismatic drive gains separately");
+			}
+			Check(fixed == 1, "distinguish fixed and floating roots");
+		}
 		const Handle fixedLinks[4] = { fixedChain.root, fixedChain.a, fixedChain.b, fixedChain.c };
 		bool restsOnFloor = true;
 		for (Handle l : freeLinks)

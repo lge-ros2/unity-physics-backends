@@ -2862,6 +2862,11 @@ namespace backend::pxw
 		}
 	}
 
+	artic::Motion DiagnosticMotion(const LinkObj& link, int axis)
+	{
+		return EffectiveMotion(link, axis);
+	}
+
 	void UpdateJointUnwrap(WorldObj& world)
 	{
 		for (ArticulationObj* a : world.articulations)
