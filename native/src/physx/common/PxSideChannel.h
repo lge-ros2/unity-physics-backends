@@ -31,8 +31,8 @@ namespace backend::pxw
 
 	// Version of the PhysicsBackend_* ABI. Bumped whenever an entry point is added or changes.
 	// 1: GetSideChannelVersion, FindObject. 2: ShareCollisionGroup. 3: GetSceneSolverResidual, GetArticulationSolverResidual.
-	// 4: SetSceneMaxStepSize.
-	constexpr uint32_t kSideChannelVersion = 4;
+	// 4: SetSceneMaxStepSize. 5: SetCompliantContact.
+	constexpr uint32_t kSideChannelVersion = 5;
 
 	// Handle of the registered object of the given kind (Shape, Link or Body) whose engine object carries entityId.
 	// Dead links are never returned. Does not keep a lock: lock the handle again before using it.

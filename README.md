@@ -138,6 +138,7 @@ PhysX features the Unity physics API does not forward are reached through C entr
 | 2 | `PhysicsBackend_ShareCollisionGroup(link, withLink)`: the articulation of `link` joins the collision group of the one of `withLink`, so none of their links collide (kept across rebuilds, until destroyed) | `ShareCollisionGroup(body, with)` |
 | 3 | `PhysicsBackend_GetSceneSolverResidual(id, out)` and `PhysicsBackend_GetArticulationSolverResidual(link, out)`: solver residual of the last step (position and velocity iteration, rms and max) for the whole scene of the object, or for the joints inside one articulation (contacts left out). `Unsupported` on PhysX 4.1 or with `PHYSX_BACKEND_SOLVER_RESIDUAL=0` | `GetSceneSolverResidual(obj, out r)`, `GetArticulationSolverResidual(body, out r)` |
 | 4 | `PhysicsBackend_SetSceneMaxStepSize(id, seconds)` sets the object's scene to `ceil(dt / seconds)` equal steps (1–64, warning if capped). Zero disables subdivision. PhysX 5 only. Forces persist over the inner steps, kinematic targets interpolate, events accumulate until Unity fetches them, and residuals describe the last inner step. | `SetSceneMaxStepSize(obj, seconds)` |
+| 5 | `PhysicsBackend_SetCompliantContact(id, stiffness, damping)` assigns a private force-spring material to a single-material PhysX 5 shape, preserving friction. Use positive N/m and nonnegative N·s/m. Reapply after replacing the shape or material. | `SetCompliantContact(collider, stiffness, damping)` |
 
 ## License
 

@@ -374,12 +374,14 @@ int main(int argc, char** argv)
 	auto load = reinterpret_cast<void (*)(IUnityInterfaces*)>(dlsym(lib, "UnityPluginLoad"));
 	auto unload = reinterpret_cast<void (*)()>(dlsym(lib, "UnityPluginUnload"));
 	auto getVersion = reinterpret_cast<GetVersionFn>(dlsym(lib, "PhysicsBackend_GetSideChannelVersion"));
+	using ContactFn = int32_t (*)(uint64_t, float, float);
+	auto contact = reinterpret_cast<ContactFn>(dlsym(lib, "PhysicsBackend_SetCompliantContact"));
 	auto findObject = reinterpret_cast<FindObjectFn>(dlsym(lib, "PhysicsBackend_FindObject"));
 	auto shareCollisionGroup = reinterpret_cast<ShareCollisionGroupFn>(dlsym(lib, "PhysicsBackend_ShareCollisionGroup"));
 	auto sceneResidual = reinterpret_cast<ResidualFn>(dlsym(lib, "PhysicsBackend_GetSceneSolverResidual"));
 	auto articulationResidual = reinterpret_cast<ResidualFn>(dlsym(lib, "PhysicsBackend_GetArticulationSolverResidual"));
 	if (load == nullptr || unload == nullptr || getVersion == nullptr || findObject == nullptr || shareCollisionGroup == nullptr
-		|| sceneResidual == nullptr || articulationResidual == nullptr)
+		|| sceneResidual == nullptr || articulationResidual == nullptr || contact == nullptr)
 	{
 		std::printf("missing plugin exports\n");
 		return 2;
@@ -414,6 +416,14 @@ int main(int argc, char** argv)
 		Handle body = CreateStaticBody(world, 1001);
 		Handle bodyShape = CreateBox(world, 2001);
 		AttachToBody(world, body, bodyShape);
+		Check(getVersion() >= 5, "compliant contact ABI");
+		Check(contact(2001, 0, 1) == -3 && contact(2001, 1, -1) == -3, "invalid contact coefficients");
+#if FALL_TEST_SDK == 5
+		Check(contact(1001, 500000, 500) == -1, "contact requires a shape id");
+		Check(contact(2001, 500000, 500) == 0, "compliant contact on a registered shape");
+#else
+		Check(contact(2001, 500000, 500) == -2, "no compliance on PhysX 4");
+#endif
 
 		Handle art = CreateArticulation(world);
 		Handle root = CreateLink(world, art, nullptr, 0.0f, 3001);

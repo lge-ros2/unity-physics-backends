@@ -1,6 +1,7 @@
 #include "physx/common/PxSideChannel.h"
 #include "physx/common/PxArticulation.h"
 #include "physx/common/PxFilter.h"
+#include "physx/common/PhysXSdk.h"
 #include "PxCompat.h"
 
 #include "IUnityInterface.h"
@@ -131,6 +132,40 @@ using namespace backend::pxw;
 extern "C" UNITY_INTERFACE_EXPORT uint32_t PhysicsBackend_GetSideChannelVersion()
 {
 	return kSideChannelVersion;
+}
+
+extern "C" UNITY_INTERFACE_EXPORT int32_t PhysicsBackend_SetCompliantContact(
+	uint64_t entityId, float stiffness, float damping)
+{
+	if (!entityId || !std::isfinite(stiffness) || stiffness <= 0 || !std::isfinite(damping) || damping < 0)
+		return kSideChannelInvalidArgument;
+#if BACKEND_PHYSX_SDK == 5
+	Handle h = nullptr;
+	if (!FindByEntityId(entityId, Kind::Shape, h))
+		return kSideChannelNotFound;
+	Lock lock(Target{ Kind::Shape, h });
+	auto* obj = lock ? lock.get<ShapeObj>() : nullptr;
+	if (!obj || !obj->shape || EntityIdOf(Kind::Shape, obj) != entityId)
+		return kSideChannelNotFound;
+
+	// The Unity material may be shared with rigid shapes. Only this shape owns the override.
+	physx::PxMaterial* source = nullptr;
+	if (obj->shape->getNbMaterials() != 1 || !obj->shape->getMaterials(&source, 1))
+		return kSideChannelUnsupported;
+	auto* material = backend::physx_sdk::GetPhysics()->createMaterial(
+		source->getStaticFriction(), source->getDynamicFriction(), 0.f);
+	if (!material)
+		return kSideChannelUnsupported;
+	material->setFlags(source->getFlags());
+	material->setFrictionCombineMode(source->getFrictionCombineMode());
+	material->setRestitution(-stiffness);
+	material->setDamping(damping);
+	obj->shape->setMaterials(&material, 1);
+	material->release();
+	return kSideChannelOk;
+#else
+	return kSideChannelUnsupported;
+#endif
 }
 
 // SideChannelObjectKind of the object carrying entityId (shape first, then link, then body); kSideChannelKindNone if none.
