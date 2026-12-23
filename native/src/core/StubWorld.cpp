@@ -1080,11 +1080,13 @@ namespace backend
 			Bind(B::GetIsSleeping, &ZeroOut<bd::GetIsSleeping>);
 			Bind(B::GetSleepThresholdOverride, &ZeroOut<bd::GetSleepThresholdOverride>);
 			Bind(B::GetSolverIterationsOverride, &ZeroOut<bd::GetSolverIterationsOverride>);
+			Bind(B::GetWakeCounter, &ZeroOut<bd::GetWakeCounter>);
 
-			BindNoops({ B::SetCollisionDetectionMode, B::AddForce, B::AddTorque, B::SetLinearVelocity, B::SetAngularVelocity,
+			BindNoops({ B::SetCollisionDetectionMode, B::AddForce, B::AddTorque, B::ClearForce, B::ClearTorque,
+				B::SetLinearVelocity, B::SetAngularVelocity,
 				B::SetMaxLinearVelocity, B::SetMaxAngularVelocity, B::SetMaxDepenetrationVelocity, B::SetInertiaTensor,
 				B::SetInertiaTensorRotation, B::SetLocalCenterOfMass, B::RecomputeMassProperties, B::SetKinematicTarget,
-				B::Sleep, B::WakeUp, B::SetSleepThresholdOverride, B::SetSolverIterationsOverride });
+				B::Sleep, B::WakeUp, B::SetWakeCounter, B::SetSleepThresholdOverride, B::SetSolverIterationsOverride });
 		}
 
 		void RegisterShape()
@@ -1224,7 +1226,8 @@ namespace backend
 			Bind(A::GetLinkLocalPointVelocity, &ZeroOut<ald::GetLocalPointVelocity>);
 			Bind(A::GetLinkWorldPointVelocity, &ZeroOut<ald::GetWorldPointVelocity>);
 			Bind(A::GetLinkClosestWorldPoint, &ZeroOut<ald::GetClosestWorldPoint>);
-			BindNoops({ A::SetLinkCollisionDetectionMode, A::AddForceToLink, A::AddTorqueToLink, A::SetLinkLinearVelocity,
+			BindNoops({ A::SetLinkCollisionDetectionMode, A::AddForceToLink, A::AddTorqueToLink, A::ClearForceFromLink,
+				A::ClearTorqueFromLink, A::SetLinkLinearVelocity,
 				A::SetLinkAngularVelocity, A::SetLinkMaxLinearVelocity, A::SetLinkMaxAngularVelocity,
 				A::SetLinkMaxDepenetrationVelocity, A::SetLinkInertiaTensor, A::SetLinkInertiaTensorRotation,
 				A::SetLinkLocalCenterOfMass, A::RecomputeLinkMassProperties });

@@ -4,7 +4,7 @@ PhysX 5.6.1 backend for Unity's GameObject physics, built on the Physics Backend
 
 ## Requirements
 
-- Unity 6000.6.3f1 or newer
+- Unity 6000.7.1f1 or newer (`upm/v0.3.0` and earlier: Unity 6.6 only)
 - Linux x86_64 or Windows x86_64 (Editor and Standalone)
 
 ## Installation

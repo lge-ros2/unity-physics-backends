@@ -2104,6 +2104,27 @@ namespace backend::pxw
 			}
 		}
 
+		// PhysX keeps forces and impulses in separate accumulators; Unity clears both.
+		void ClearForceFromLink(Handle sdkObject, const Context& ctx, Command&)
+		{
+			LinkScope l(sdkObject, ctx);
+			if (l && l->art->inPxScene)
+			{
+				l->link->clearForce(physx::PxForceMode::eFORCE);
+				l->link->clearForce(physx::PxForceMode::eIMPULSE);
+			}
+		}
+
+		void ClearTorqueFromLink(Handle sdkObject, const Context& ctx, Command&)
+		{
+			LinkScope l(sdkObject, ctx);
+			if (l && l->art->inPxScene)
+			{
+				l->link->clearTorque(physx::PxForceMode::eFORCE);
+				l->link->clearTorque(physx::PxForceMode::eIMPULSE);
+			}
+		}
+
 		// Only the root link velocity can be set (the others follow from the joint velocities).
 		void SetLinkVelocityImpl(LinkScope& l, const physx::PxVec3* linear, const physx::PxVec3* angular)
 		{
@@ -2950,6 +2971,8 @@ namespace backend::pxw
 		Bind(A::SetLinkCollisionDetectionMode, &SetLinkCollisionDetectionMode);
 		Bind(A::AddForceToLink, &AddForceToLink);
 		Bind(A::AddTorqueToLink, &AddTorqueToLink);
+		Bind(A::ClearForceFromLink, &ClearForceFromLink);
+		Bind(A::ClearTorqueFromLink, &ClearTorqueFromLink);
 		Bind(A::SetLinkLinearVelocity, &SetLinkLinearVelocity);
 		Bind(A::GetLinkLinearVelocity, &GetLinkLinearVelocity);
 		Bind(A::SetLinkAngularVelocity, &SetLinkAngularVelocity);

@@ -420,6 +420,18 @@ namespace PhysicsCommands
             bool awake;
         };
 
+        // Clears all pending forces accumulated on this articulation link.
+        struct ClearForce : Command
+        {
+            static constexpr auto command = Articulation::ClearForceFromLink;
+        };
+
+        // Clears all pending torques accumulated on this articulation link.
+        struct ClearTorque : Command
+        {
+            static constexpr auto command = Articulation::ClearTorqueFromLink;
+        };
+
         // Sets the linear velocity of this articulation link in world space.
         // When 'awake' is true, the articulation is woken from sleep.
         struct SetLinearVelocity : Command

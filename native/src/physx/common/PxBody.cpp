@@ -305,6 +305,27 @@ namespace backend::pxw
 			}
 		}
 
+		// PhysX keeps forces and impulses in separate accumulators; Unity clears both.
+		void ClearForce(Handle sdkObject, const Context& ctx, Command&)
+		{
+			BodyScope b(sdkObject, ctx);
+			if (b && b->dynamic != nullptr && b->inScene && !IsKinematic(*b))
+			{
+				b->dynamic->clearForce(physx::PxForceMode::eFORCE);
+				b->dynamic->clearForce(physx::PxForceMode::eIMPULSE);
+			}
+		}
+
+		void ClearTorque(Handle sdkObject, const Context& ctx, Command&)
+		{
+			BodyScope b(sdkObject, ctx);
+			if (b && b->dynamic != nullptr && b->inScene && !IsKinematic(*b))
+			{
+				b->dynamic->clearTorque(physx::PxForceMode::eFORCE);
+				b->dynamic->clearTorque(physx::PxForceMode::eIMPULSE);
+			}
+		}
+
 		void SetLinearVelocity(Handle sdkObject, const Context& ctx, Command& c)
 		{
 			auto& cmd = static_cast<bd::SetLinearVelocity&>(c);
@@ -657,6 +678,23 @@ namespace backend::pxw
 			}
 		}
 
+		void SetWakeCounter(Handle sdkObject, const Context& ctx, Command& c)
+		{
+			const float value = std::max(static_cast<bd::SetWakeCounter&>(c).value, 0.0f);
+			BodyScope b(sdkObject, ctx);
+			if (b && b->dynamic != nullptr && b->inScene && !IsKinematic(*b))
+			{
+				b->dynamic->setWakeCounter(value);
+			}
+		}
+
+		void GetWakeCounter(Handle sdkObject, const Context& ctx, Command& c)
+		{
+			BodyScope b(sdkObject, ctx);
+			static_cast<bd::GetWakeCounter&>(c).value =
+				(b && b->dynamic != nullptr && b->inScene && !IsKinematic(*b)) ? b->dynamic->getWakeCounter() : 0.0f;
+		}
+
 		void SetSleepThresholdOverride(Handle sdkObject, const Context& ctx, Command& c)
 		{
 			const float value = std::max(static_cast<bd::SetSleepThresholdOverride&>(c).value, 0.0f);
@@ -793,6 +831,8 @@ namespace backend::pxw
 		Bind(B::SetCollisionDetectionMode, &SetCollisionDetectionMode);
 		Bind(B::AddForce, &AddForce);
 		Bind(B::AddTorque, &AddTorque);
+		Bind(B::ClearForce, &ClearForce);
+		Bind(B::ClearTorque, &ClearTorque);
 		Bind(B::SetLinearVelocity, &SetLinearVelocity);
 		Bind(B::GetLinearVelocity, &GetLinearVelocity);
 		Bind(B::SetAngularVelocity, &SetAngularVelocity);
@@ -819,6 +859,8 @@ namespace backend::pxw
 		Bind(B::GetIsSleeping, &GetIsSleeping);
 		Bind(B::Sleep, &Sleep);
 		Bind(B::WakeUp, &WakeUp);
+		Bind(B::SetWakeCounter, &SetWakeCounter);
+		Bind(B::GetWakeCounter, &GetWakeCounter);
 		Bind(B::SetSleepThresholdOverride, &SetSleepThresholdOverride);
 		Bind(B::GetSleepThresholdOverride, &GetSleepThresholdOverride);
 		Bind(B::SetSolverIterationsOverride, &SetSolverIterationsOverride);

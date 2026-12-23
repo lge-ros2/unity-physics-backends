@@ -1260,6 +1260,18 @@ int main(int argc, char** argv)
 		std::printf("  root velocity after a 10 N s impulse: y=%.3f\n", LinkLinearVelocity(world, root).y);
 		Check(LinkLinearVelocity(world, root).y > 1.0f, "impulse accelerates the articulation");
 
+		// ClearForceFromLink drops a pending impulse before the step (Unity 6.7 command)
+		const float vyBefore = LinkLinearVelocity(world, root).y;
+		Run(root, Context(world, root), Articulation::AddForceToLink, af);
+		ArticulationLinkData::ClearForce clf;
+		Run(root, Context(world, root), Articulation::ClearForceFromLink, clf);
+		ArticulationLinkData::ClearTorque clt;
+		Run(root, Context(world, root), Articulation::ClearTorqueFromLink, clt);
+		Step(world, kDt);
+		const float vyAfter = LinkLinearVelocity(world, root).y;
+		std::printf("  cleared impulse: vy %.3f -> %.3f\n", vyBefore, vyAfter);
+		Check(vyAfter < vyBefore + 0.5f, "ClearForceFromLink drops a pending impulse");
+
 		ArticulationLinkData::GetClosestWorldPoint cp{};
 		cp.worldPosition = Physics::Vec3(-5.0f, 20.0f, 0.0f);
 		Run(root, Context(world, root), Articulation::GetLinkClosestWorldPoint, cp);

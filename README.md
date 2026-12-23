@@ -1,8 +1,8 @@
 # unity-physics-backends
 
-Native physics backends for Unity's GameObject physics, built on the Physics Backend Plugin API (`IUnityPhysicsBackendSystem`, Unity 6.6+). `Rigidbody`, `ArticulationBody`, and `Collider` stay as they are; only the engine underneath changes.
+Native physics backends for Unity's GameObject physics, built on the Physics Backend Plugin API (`IUnityPhysicsBackendSystem`, Unity 6.7+). `Rigidbody`, `ArticulationBody`, and `Collider` stay as they are; only the engine underneath changes.
 
-[![Unity](https://img.shields.io/badge/Unity-6.6-black.svg?style=flat&logo=unity)](https://unity.com/) [![C++17](https://img.shields.io/badge/C++-17-blue.svg?style=flat&logo=cplusplus)](https://isocpp.org/) [![C#](https://img.shields.io/badge/C%23-Unity%20package-239120.svg?style=flat&logo=csharp)](https://learn.microsoft.com/dotnet/csharp/) [![CMake](https://img.shields.io/badge/CMake-3.10+-064F8C.svg?style=flat&logo=cmake)](https://cmake.org/) [![PhysX](https://img.shields.io/badge/PhysX-5.6.1-76B900.svg?style=flat&logo=nvidia)](https://github.com/NVIDIA-Omniverse/PhysX) [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-lightgrey.svg?style=flat)](#install) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Build](https://github.com/lge-ros2/unity-physics-backends/actions/workflows/build.yml/badge.svg)](https://github.com/lge-ros2/unity-physics-backends/actions/workflows/build.yml)
+[![Unity](https://img.shields.io/badge/Unity-6.7-black.svg?style=flat&logo=unity)](https://unity.com/) [![C++17](https://img.shields.io/badge/C++-17-blue.svg?style=flat&logo=cplusplus)](https://isocpp.org/) [![C#](https://img.shields.io/badge/C%23-Unity%20package-239120.svg?style=flat&logo=csharp)](https://learn.microsoft.com/dotnet/csharp/) [![CMake](https://img.shields.io/badge/CMake-3.10+-064F8C.svg?style=flat&logo=cmake)](https://cmake.org/) [![PhysX](https://img.shields.io/badge/PhysX-5.6.1-76B900.svg?style=flat&logo=nvidia)](https://github.com/NVIDIA-Omniverse/PhysX) [![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-lightgrey.svg?style=flat)](#install) [![License](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Build](https://github.com/lge-ros2/unity-physics-backends/actions/workflows/build.yml/badge.svg)](https://github.com/lge-ros2/unity-physics-backends/actions/workflows/build.yml)
 
 Status: **0.3.0**. The `PhysX 5` backend simulates rigid bodies, colliders (primitives, convex/triangle meshes, heightfields), joints, articulations with drives, scene queries and collision/trigger events on PhysX 5.6.1 (CPU). It is the default physics engine of [CLOiSim](https://github.com/lge-ros2/cloisim). See [Limitations](#limitations).
 
@@ -16,7 +16,7 @@ Status: **0.3.0**. The `PhysX 5` backend simulates rigid bodies, colliders (prim
 
 ## Install
 
-Unity 6000.6.3f1 or newer, Linux / Windows x86_64 editor and Standalone player.
+Unity 6000.7.1f1 or newer, Linux / Windows x86_64 editor and Standalone player. Unity 6.7 shifted the backend command IDs, so `upm/v0.3.0` and earlier only work on Unity 6.6.
 
 Add to `Packages/manifest.json`:
 

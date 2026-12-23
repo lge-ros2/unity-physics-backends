@@ -660,6 +660,30 @@ int main(int argc, char** argv)
 		Check(Near(vAfter.y, 2.0f, 0.02f), "impulse changes velocity by J/m");
 		std::printf("  impulse: vy=%.4f (expected 2.0)\n", vAfter.y);
 
+		// ClearForce / ClearTorque drop pending impulses before the step (Unity 6.7 commands)
+		Run(probe, bctx, Body::AddForce, af);
+		BodyData::ClearForce cf;
+		Run(probe, bctx, Body::ClearForce, cf);
+		BodyData::AddTorque at{};
+		at.value = Physics::Vec3(0, 7, 0);
+		at.mode = Physics::ForceMode::Impulse;
+		at.awake = true;
+		Run(probe, bctx, Body::AddTorque, at);
+		BodyData::ClearTorque ct;
+		Run(probe, bctx, Body::ClearTorque, ct);
+		Simulate(probeWorld, dt);
+		Check(Near(GetLinearVelocity(probeWorld, probe).y, vAfter.y, 0.02f), "ClearForce drops a pending impulse");
+		BodyData::GetAngularVelocity gavClear{};
+		Run(probe, bctx, Body::GetAngularVelocity, gavClear);
+		Check(Near(gavClear.value.y, 0.0f, 1e-3f), "ClearTorque drops a pending angular impulse");
+
+		BodyData::SetWakeCounter swc{};
+		swc.value = 0.25f;
+		Run(probe, bctx, Body::SetWakeCounter, swc);
+		BodyData::GetWakeCounter gwc{};
+		Run(probe, bctx, Body::GetWakeCounter, gwc);
+		Check(Near(gwc.value, 0.25f, 1e-5f), "wake counter round trip");
+
 		// kinematic target
 		sf.value = Physics::BodyFlags::Kinematic;
 		sf.enabled = true;

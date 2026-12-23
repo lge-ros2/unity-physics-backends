@@ -177,6 +177,18 @@ namespace PhysicsCommands
             bool awake;
         };
 
+        // Clears all pending forces accumulated on this rigid body.
+        struct ClearForce : Command
+        {
+            static constexpr auto command = Body::ClearForce;
+        };
+
+        // Clears all pending torques accumulated on this rigid body.
+        struct ClearTorque : Command
+        {
+            static constexpr auto command = Body::ClearTorque;
+        };
+
         // Sets the linear velocity of the rigid body in world space.
         // When 'awake' is true, the body is woken from sleep.
         struct SetLinearVelocity : Command
@@ -417,6 +429,23 @@ namespace PhysicsCommands
         struct WakeUp : Command
         {
             static constexpr auto command = Body::WakeUp;
+        };
+
+        // Sets the wake counter value, which determines the minimum amount of time until the body can be put to sleep.
+        // There is no guarantee that the SDK will not override this value at a later point in time.
+        struct SetWakeCounter : Command
+        {
+            static constexpr auto command = Body::SetWakeCounter;
+
+            float value;
+        };
+
+        // Gets the current wake counter value
+        struct GetWakeCounter : Command
+        {
+            static constexpr auto command = Body::GetWakeCounter;
+
+            float value;
         };
 
         // Sets the energy threshold below which this body is allowed to go to sleep.
