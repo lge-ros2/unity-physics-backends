@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.4.0]
+
+- Requires Unity 6000.7.1f1 or newer. Unity 6.7 changed the physics command IDs. Stay on `upm/v0.3.0` for Unity 6.6.
+- Support clearing pending forces and torques on rigid bodies and articulation links, and reading and setting body wake counters.
+- Side channel v4: `PhysX5Native.SetSceneMaxStepSize` subdivides a Unity physics tick into up to 64 native steps without increasing the Unity callback rate. Continuous forces persist across substeps.
+- Side channel v5: `PhysX5Native.SetCompliantContact` sets spring stiffness and damping on a single-material collider without changing other colliders sharing the original material.
+- Remove the eight-worker cap on the PhysX dispatcher. Set `PHYSX_BACKEND_THREADS=0` for synchronous execution.
+- Set `BACKEND_DIAG=summary` to log articulation structure, mass ratios and drive gains without full diagnostics.
+
 ## [0.3.0]
 
 - Side channel version 3: `PhysicsBackend_GetSceneSolverResidual` / `GetArticulationSolverResidual` (`PhysX5Native.GetSceneSolverResidual` / `GetArticulationSolverResidual`) report the solver residual of the last step, for the whole scene or the joints inside one articulation. Scenes are created with residual reporting on; `PHYSX_BACKEND_SOLVER_RESIDUAL=0` turns it off.
