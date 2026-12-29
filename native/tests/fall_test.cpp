@@ -38,11 +38,18 @@ namespace
 {
 	BackendEntryPoint g_entry = nullptr;
 	int g_errorLogs = 0;
+	int g_workerLogs = 0;
+	UnityLogType g_workerLogType = kUnityLogTypeError;
 	int g_failures = 0;
 	int g_checks = 0;
 
 	void LogFn(UnityLogType type, const char* message, const char*, int)
 	{
+		if (std::strstr(message, "PHYSX_BACKEND_THREADS:") == message)
+		{
+			++g_workerLogs;
+			g_workerLogType = type;
+		}
 		if (type == kUnityLogTypeError)
 		{
 			++g_errorLogs;
@@ -853,6 +860,9 @@ int main(int argc, char** argv)
 	dlclose(lib);
 #endif
 
+	const char* workers = std::getenv("PHYSX_BACKEND_THREADS");
+	if (workers && std::strcmp(workers, "0") == 0)
+		Check(g_workerLogs == 1 && g_workerLogType == kUnityLogTypeLog, "worker override logs once at info across worlds");
 	Check(g_errorLogs == 0, "no backend error logs");
 	std::printf("fall_test: %d checks, %d failures, %d error logs -> %s\n", g_checks, g_failures, g_errorLogs,
 		g_failures == 0 ? "PASS" : "FAIL");

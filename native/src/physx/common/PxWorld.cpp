@@ -23,6 +23,8 @@
 #endif
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <set>
 #include <thread>
 
 namespace backend::pxw
@@ -51,6 +53,14 @@ namespace backend::pxw
 			return std::max(1u, std::thread::hardware_concurrency());
 		}
 
+		bool FirstWorkerCountLog(uint32_t count)
+		{
+			static std::mutex mutex;
+			static std::set<uint32_t> logged;
+			std::lock_guard<std::mutex> lock(mutex);
+			return logged.insert(count).second;
+		}
+
 		uint32_t DispatcherThreadCount(uint32_t requested)
 		{
 			const uint32_t cap = AvailableWorkers();
@@ -61,8 +71,10 @@ namespace backend::pxw
 				const auto parsed = std::from_chars(env, end, count);
 				if (parsed.ec == std::errc{} && parsed.ptr == end)
 				{
-					BACKEND_WARNF("PHYSX_BACKEND_THREADS: %u dispatcher thread(s) (Unity asked for %u)", std::min(count, cap), requested);
-					return std::min(count, cap);
+					const auto workers = std::min(count, cap);
+					if (FirstWorkerCountLog(workers))
+						BACKEND_LOGF("PHYSX_BACKEND_THREADS: %u dispatcher thread(s) (Unity asked for %u)", workers, requested);
+					return workers;
 				}
 				BACKEND_WARNF("Invalid PHYSX_BACKEND_THREADS '%s'; using Unity request %u", env, requested);
 			}

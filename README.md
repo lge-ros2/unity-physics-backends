@@ -122,7 +122,7 @@ For only the `[art-summary]` lines, set `BACKEND_DIAG=summary` or create an empt
 
 The summary counts unlocked joint axes, movable depth, branching nodes, multi-axis joints and limited axes. Zero-DOF edges merge adjacent masses for the largest adjacent group mass ratio. Inertia is the range of individual links' principal moments, not effective joint inertia. Angular and linear stiffness/damping maxima are independent raw configured gains across active axes, not normalized across drive types. `stepSeconds` is the actual inner step; `iterations` reports current settings without changing them.
 
-`PHYSX_BACKEND_THREADS=<n>` overrides Unity's request, subject to the same CPU limit. `0` runs every PhysX task on the simulating thread. Invalid unsigned decimal values log a warning and fall back to Unity's request.
+`PHYSX_BACKEND_THREADS=<n>` overrides Unity's request, subject to the same CPU limit. `0` runs every PhysX task on the simulating thread. Each effective override count is logged at info level once per process. Invalid unsigned decimal values log a warning and fall back to Unity's request.
 
 `PHYSX_BACKEND_SOLVER_RESIDUAL=0` creates scenes without solver residual reporting (on by default; PhysX can only set it when a scene is created), which turns off the residual entry points of the side channel.
 
