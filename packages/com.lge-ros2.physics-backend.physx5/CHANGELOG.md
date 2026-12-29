@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1]
+
+- Log valid `PHYSX_BACKEND_THREADS` overrides at info level once per effective worker count per process, instead of warning for every physics world. Invalid values still trigger warnings. Worker selection is unchanged.
+
 ## [0.4.0]
 
 - Requires Unity 6000.7.1f1 or newer. Unity 6.7 changed the physics command IDs. Stay on `upm/v0.3.0` for Unity 6.6.
