@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.2]
+
+- Fix a native PhysX 5 crash when boxes or convex meshes contact dense convex faces. The contact reducer now handles the full SDK contact buffer without reducing mesh resolution.
+- Restart Unity after the updated native plugin installs. Rebuild standalone players to include the fix.
+
 ## [0.4.1]
 
 - Log valid `PHYSX_BACKEND_THREADS` overrides at info level once per effective worker count per process, instead of warning for every physics world. Invalid values still trigger warnings. Worker selection is unchanged.
