@@ -65,6 +65,8 @@ At runtime `Lge.PhysicsBackend.PhysX5.PhysicsBackendInfo.IsActive` tells whether
 
 ## Build native library
 
+PhysX 5 requires CMake 3.19 or later. The build compiles a corrected copy of the 5.6.1 PCM reducer in the build directory so its candidate storage covers the full SDK contact buffer. The submodule remains unchanged. When upgrading PhysX, review `native/cmake/PhysX5Contacts.cmake`. Rebuild old prebuilt SDK libraries from source; `PHYSX_PREBUILT_LIB_DIR` must include the generated `pcm-full-capacity.stamp`.
+
 PhysX is linked statically from a git submodule (CPU only). The first build compiles it and takes a few minutes.
 
 ```bash
@@ -110,7 +112,9 @@ cmake --build native/build-test
 ctest --test-dir native/build-test --output-on-failure
 ```
 
-The tests load the backend with `dlopen` and drive it through the Unity command entry point (Linux only). Some suites run a second time with `PHYSX_BACKEND_THREADS=0`. Add `-DPHYSX_SDK=4` for the reference backend, and `-DBACKEND_SANITIZE=address,undefined` for a sanitizer build of the backend, the PhysX SDK and the tests (diagnostics only, never install it).
+The tests load the backend with `dlopen` and drive it through the Unity command entry point (Linux only). Some suites run a second time with `PHYSX_BACKEND_THREADS=0`. Add `-DPHYSX_SDK=4` for the reference backend, and `-DBACKEND_SANITIZE=address,undefined` for a sanitizer build of the backend, the PhysX 5 PCM reducer and the tests (diagnostics only, never install it).
+
+Run `./native/scripts/test-mesh-contacts.sh` on Linux to repeat `mesh_test` under ASan and UBSan ten times each with zero and four dispatcher workers. It tests 64-, 65-, 96- and 120-sided convex prisms against boxes in both static/dynamic roles and against another prism. The same cases run in the normal PhysX 5 test suite.
 
 ## Trace and diagnostics
 

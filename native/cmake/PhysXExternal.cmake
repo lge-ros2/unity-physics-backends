@@ -9,7 +9,10 @@ if (PHYSX_SDK EQUAL 5)
 	set(PHYSX_PLATFORM_DIR linux.x86_64)
 	set(PHYSX_INCLUDE_DIRS ${PHYSX_ROOT}/include)
 	set(PHYSX_ENV PHYSX_ROOT_DIR=${PHYSX_ROOT})
+	set(PCM_FIX "${CMAKE_CURRENT_LIST_DIR}/PhysX5Contacts.cmake")
 	set(PHYSX_EXTRA_ARGS
+		"-DCMAKE_PROJECT_PhysXSDK_INCLUDE=${PCM_FIX}"
+		"-DPCM_SANITIZE=${BACKEND_SANITIZE}"
 		-DPX_BUILDPVDRUNTIME=OFF
 		-DPX_GENERATE_GPU_PROJECTS=OFF)
 	set(PHYSX_LIB_NAMES PhysX PhysXExtensions PhysXCooking PhysXCommon PhysXFoundation PhysXPvdSDK
@@ -90,6 +93,9 @@ set(PHYSX_PREBUILT_LIB_DIR "" CACHE PATH "Directory with prebuilt PhysX static l
 set(PHYSX_BUILD_DIR ${CMAKE_BINARY_DIR}/physx-build)
 if (PHYSX_PREBUILT_LIB_DIR)
 	set(PHYSX_LIB_DIR ${PHYSX_PREBUILT_LIB_DIR})
+	if (PHYSX_SDK EQUAL 5 AND NOT EXISTS "${PHYSX_LIB_DIR}/pcm-full-capacity.stamp")
+		message(FATAL_ERROR "Rebuild PhysX 5 from source: prebuilt SDK lacks the PCM contact capacity fix")
+	endif()
 else()
 	set(PHYSX_LIB_DIR ${PHYSX_BUILD_DIR}/out/bin/${PHYSX_PLATFORM_DIR}/release)
 endif()
@@ -121,6 +127,12 @@ ExternalProject_Add(physx_sdk
 	BUILD_COMMAND ${CMAKE_COMMAND} --build <BINARY_DIR> ${PHYSX_BUILD_CONFIG_ARGS} -j
 	INSTALL_COMMAND ""
 	BUILD_BYPRODUCTS ${PHYSX_LIB_FILES})
+if (PHYSX_SDK EQUAL 5)
+	ExternalProject_Add_StepDependencies(physx_sdk configure "${PCM_FIX}")
+	ExternalProject_Add_Step(physx_sdk mark_pcm_fix
+		COMMAND ${CMAKE_COMMAND} -E touch "${PHYSX_LIB_DIR}/pcm-full-capacity.stamp"
+		DEPENDEES build DEPENDERS install)
+endif()
 endif()
 
 add_library(physx_sdk_libs INTERFACE)

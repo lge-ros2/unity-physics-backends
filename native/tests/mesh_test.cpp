@@ -611,6 +611,44 @@ namespace
 		DestroyShape(world, nullptr, floorShape);
 	}
 
+	void TestDenseConvexContacts()
+	{
+		for (int sides : { 64, 65, 96, 120 })
+		{
+			std::printf("box against %d-sided convex prism\n", sides);
+			MeshData prism;
+			for (int i = 0; i < sides; ++i)
+			{
+				const float angle = 6.283185307f * i / sides;
+				const float x = 2.0f * std::cos(angle);
+				const float z = 2.0f * std::sin(angle);
+				prism.vertices.insert(prism.vertices.end(), { x, -0.5f, z, x, 0.5f, z });
+			}
+			Handle mesh = CookMesh(prism, true);
+			Check(mesh != nullptr, "dense convex prism cooked");
+			if (!mesh)
+				continue;
+
+			const auto convex = MeshGeom(Physics::GeometryType::ConvexMesh, mesh);
+			const auto box = BoxGeom(3.0f);
+			auto checkContact = [](const Physics::ShapeGeometry& base, const Physics::ShapeGeometry& falling,
+				float height, const char* label)
+			{
+				Handle world = CreateWorld();
+				AddStatic(world, base);
+				Handle body = AddDynamic(world, falling, Physics::Vec3(0, height + 0.1f, 0));
+				Simulate(world, 180);
+				const auto p = Position(world, body);
+				Check(std::isfinite(p.x) && std::isfinite(p.z) && Near(p.y, height, 0.05f), label);
+				DestroyWorld(world);
+			};
+			checkContact(box, convex, 3.5f, "dense convex face rests on box");
+			checkContact(convex, box, 3.5f, "box rests on dense convex face");
+			checkContact(convex, convex, 1.0f, "dense convex faces rest against each other");
+			DestroyMesh(mesh, true);
+		}
+	}
+
 	void TestStreams()
 	{
 		std::printf("(c) stream round trip\n");
@@ -992,6 +1030,8 @@ int main(int argc, char** argv)
 		TestConvex(world);
 		DestroyWorld(world);
 	}
+	if (FALL_TEST_SDK == 5)
+		TestDenseConvexContacts();
 	TestStreams();
 	TestExtract();
 	TestHeightField();
